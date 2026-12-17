@@ -66,11 +66,11 @@ Ask for Hint 2 if you are stuck.
 # PART 2: INVESTIGATION REPORT
 
 ## 1. Investigation Objective
-[Describe what you intend to investigate.]
+ads
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+da
 ```
 
 ## 3. Query Explanation
