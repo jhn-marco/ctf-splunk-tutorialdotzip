@@ -72,29 +72,30 @@ das
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+das
 ```
 
 ## 3. Query Explanation
-[Explain how the query works and why you used each command.]
+da
 
 ## 4. Screenshots / Evidence
-[Insert actual Splunk screenshots and results.]
+asa
+![screenshot 01.png](screenshots/01.png)
 
 ## 5. Findings and Conclusion
-[Actual results, what they reveal, unusual activity, outcome.]
+da
 
 ## 6. False Positive / False Negative Assessment
 ### False Positives
-[Legitimate activity that could trigger the detection.]
+d
 
 ### False Negatives
-[Suspicious activity the detection might miss.]
+Not applicable
 
 ### Detection Limitations
-[Blind spots, missing fields, data limits, assumptions.]
+Not applicable
 
 ## 7. Recommendations
-[Actions based on findings.]
+as
 
 **End of Investigation Report**
