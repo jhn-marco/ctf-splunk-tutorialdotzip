@@ -68,7 +68,7 @@ Ask for Hint 2 if you are stuck.
 # PART 2: INVESTIGATION REPORT
 
 ## 1. Investigation Objective
-[Describe what you intend to investigate.]
+das
 
 ## 2. SPL Query
 ```spl
