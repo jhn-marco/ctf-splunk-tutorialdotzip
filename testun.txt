@@ -1,0 +1,2 @@
+TICKETS_DIR=../../splunk-investigation-reports/botsv3 go run .
+TICKETS_DIR=../../splunk-investigation-reports/tutorialzip go run .

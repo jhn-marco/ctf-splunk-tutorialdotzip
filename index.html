@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPL Ticketing</title>
+<style>
+:root{
+  /* Workspace */
+  --bg:#F4F5F7;
+  --surface:#FFFFFF;
+  --surface-alt:#FAFAFA;
+  --surface-muted:#F7F8FA;
+  --border:#D9DEE3;
+  --border-light:#E4E7EB;
+  --border-strong:#C8D1DA;
+  --text:#1F2A33;
+  --text-secondary:#4B5A66;
+  --text-muted:#677685;
+  --text-faint:#8A97A3;
+  /* Nav (Splunk-inspired dark chrome) */
+  --nav-bg:#1F262D;
+  --nav-bg-2:#262E37;
+  --nav-bg-3:#2C353F;
+  --nav-border:#3A444F;
+  --nav-text:#E7EAED;
+  --nav-muted:#9AA6B2;
+  --nav-faint:#7E8B97;
+  /* Accents */
+  --orange:#EE6C2F;
+  --orange-soft:rgba(238,108,47,.14);
+  --blue:#3D7EAE;
+  --blue-hover:#336C96;
+  --blue-soft:#EDF4F9;
+  --blue-border:#C9DAE8;
+  --danger:#C84B4B;
+  --danger-soft:#FBF2F2;
+  --success:#5E8F3A;
+  --success-soft:#F2F7EE;
+  --warn:#B87A2A;
+  --warn-soft:#FBF7F0;
+  --focus:rgba(61,126,174,.22);
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --radius:3px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font:13px/1.5 var(--font);
+  color:var(--text);
+  background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+button,input,textarea{font:inherit;color:inherit;margin:0}
+button{cursor:pointer}
+code,pre,.mono{font-family:var(--mono)}
+
+/* Controls */
+.btn{
+  display:inline-flex;align-items:center;gap:6px;
+  height:30px;padding:0 12px;
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  background:var(--surface);
+  color:var(--text);
+  font-size:12px;font-weight:500;
+  white-space:nowrap;
+}
+.btn:hover:not(:disabled){background:#F3F5F7;border-color:var(--border-strong)}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible,.nav-item:focus-visible,.seg-btn:focus-visible{
+  outline:2px solid var(--focus);
+  outline-offset:1px;
+  border-color:#8FB2CF;
+}
+.btn:disabled{opacity:.55;cursor:default}
+.btn-primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn-primary:hover:not(:disabled){background:var(--blue-hover);border-color:var(--blue-hover)}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--text-muted)}
+.btn-ghost:hover:not(:disabled){background:#F3F5F7;color:var(--text);border-color:transparent}
+.btn-danger-text{color:#A94444}
+.btn-danger-text:hover:not(:disabled){background:var(--danger-soft);color:#8F3E3E;border-color:#E8D2D2}
+.btn-sm{height:26px;padding:0 8px;font-size:11px}
+.input{
+  height:30px;width:100%;min-width:0;
+  padding:0 10px;
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  background:var(--surface);
+  color:var(--text);
+  font-size:12px;
+}
+.input::placeholder,textarea::placeholder{color:var(--text-faint)}
+
+/* Layout */
+.app{display:grid;grid-template-columns:272px minmax(0,1fr);height:100vh}
+.app.sidebar-collapsed{grid-template-columns:52px minmax(0,1fr)}
+
+/* Sidebar */
+.sidebar{
+  background:var(--bg);
+  color:var(--text);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;min-width:0;min-height:0;
+}
+.sidebar-header{padding:14px 14px 12px;border-bottom:1px solid var(--border)}
+.brand-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.sidebar-toggle{
+  width:26px;height:26px;padding:0;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--surface);border:1px solid var(--border);border-radius:3px;
+  color:var(--text-muted);font-size:13px;line-height:1;
+}
+.sidebar-toggle:hover{background:var(--surface-muted);color:var(--text);border-color:var(--border-strong)}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 2px 0;min-width:0}
+.brand-mark{
+  width:28px;height:28px;border-radius:3px;
+  background:#2E3741;border:1px solid #46525E;
+  display:flex;align-items:center;justify-content:center;
+  color:#F3F5F7;font-size:10px;font-weight:700;letter-spacing:.04em;flex-shrink:0;
+  position:relative;
+}
+.brand-mark::after{content:"";position:absolute;left:-1px;top:5px;bottom:5px;width:3px;background:var(--orange);border-radius:2px}
+.brand-name{font-size:14px;font-weight:600;line-height:1.2;color:var(--text)}
+.brand-sub{font-size:10px;color:var(--text-muted);margin-top:2px;letter-spacing:.02em;text-transform:uppercase}
+.import-btn{
+  width:100%;justify-content:center;margin-bottom:12px;
+  background:var(--surface);border-color:var(--border);color:var(--text);
+}
+.import-btn:hover:not(:disabled){background:var(--surface-muted);border-color:var(--border-strong)}
+.search{position:relative;margin-bottom:12px}
+.search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);pointer-events:none}
+.search .input{
+  padding-left:30px;
+  background:var(--surface);border-color:var(--border);color:var(--text);
+}
+.search .input::placeholder{color:var(--text-muted)}
+.seg{display:flex;gap:0;border:1px solid var(--border);border-radius:3px;overflow:hidden;background:var(--surface)}
+.seg-btn{
+  flex:1;height:28px;padding:0 8px;
+  border:0;border-right:1px solid var(--border);background:transparent;
+  color:var(--text-muted);font-size:11px;font-weight:500;
+}
+.seg-btn:last-child{border-right:0}
+.seg-btn:hover{color:var(--text);background:var(--surface-muted)}
+.seg-btn.active{background:var(--surface-alt);color:var(--text);box-shadow:inset 0 -2px 0 var(--orange)}
+.seg-count{margin-left:4px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.seg-btn.active .seg-count{color:var(--text-secondary)}
+
+.list{flex:1;min-height:0;overflow:auto;padding:10px 8px 12px}
+.group{margin-bottom:8px}
+.group-toggle{
+  width:100%;display:flex;align-items:center;gap:6px;
+  padding:8px 8px;border:0;border-radius:2px;background:transparent;
+  font-size:10px;font-weight:700;color:var(--text-secondary);
+  text-transform:uppercase;letter-spacing:.06em;text-align:left;
+}
+.group-toggle:hover{background:var(--surface-muted);color:var(--text)}
+.group-toggle:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.group-chevron{width:12px;flex-shrink:0;color:var(--text-muted);font-size:11px;line-height:1;text-align:center}
+.group-name{min-width:0;flex:1}
+.group-count{color:var(--text-muted);font-weight:600;font-variant-numeric:tabular-nums}
+.group-items{margin:2px 0 0 14px;padding-left:8px;border-left:1px solid var(--border-light)}
+.nav-item{
+  width:100%;display:flex;align-items:flex-start;gap:10px;
+  padding:7px 10px 7px 10px;margin:1px 0;
+  border:0;border-left:2px solid transparent;border-radius:2px;
+  background:transparent;text-align:left;color:inherit;
+}
+.nav-item:hover{background:var(--surface-muted)}
+.nav-item.selected{background:var(--blue-soft);border-left-color:var(--orange)}
+.nav-status{
+  width:7px;height:7px;border-radius:50%;margin-top:6px;flex-shrink:0;
+  background:#6B7783;
+}
+.nav-status.open{background:#6AA7D8}
+.nav-status.draft{background:#E0A04A}
+.nav-status.closed{background:#7FB36A}
+.nav-main{min-width:0;flex:1}
+.nav-id{display:block;font-size:10px;font-family:var(--mono);color:var(--text-muted);margin-bottom:1px;letter-spacing:.02em}
+.nav-title{
+  display:block;font-size:12px;line-height:1.4;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.nav-item.selected .nav-title{color:var(--text)}
+.nav-meta{
+  display:block;margin-top:2px;font-size:10px;color:var(--text-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.empty-list{padding:28px 14px;text-align:center;color:var(--text-muted);font-size:12px;line-height:1.7}
+
+/* Collapsed sidebar */
+.app.sidebar-collapsed .sidebar-header{padding:14px 8px 12px}
+.app.sidebar-collapsed .brand-row{margin-bottom:10px;justify-content:center}
+.app.sidebar-collapsed .brand-text,
+.app.sidebar-collapsed .import-btn,
+.app.sidebar-collapsed .search,
+.app.sidebar-collapsed .seg,
+.app.sidebar-collapsed .group-toggle,
+.app.sidebar-collapsed .group-items,
+.app.sidebar-collapsed .nav-main,
+.app.sidebar-collapsed .nav-meta,
+.app.sidebar-collapsed .empty-list{display:none}
+.app.sidebar-collapsed .brand-mark{margin:0}
+.app.sidebar-collapsed .list{padding:8px}
+.app.sidebar-collapsed .group{margin-bottom:6px}
+.app.sidebar-collapsed .nav-item{
+  justify-content:center;padding:8px 0;margin:2px 0;border-left-color:transparent;
+}
+.app.sidebar-collapsed .nav-item.selected{background:var(--blue-soft);border-left-color:var(--orange)}
+.app.sidebar-collapsed .nav-status{width:9px;height:9px;margin:0}
+
+/* Main */
+.main{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.topbar{
+  min-height:56px;padding:10px 20px;
+  background:var(--surface);border-bottom:1px solid var(--border);
+  display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+.topbar-left{min-width:0;padding-top:1px}
+.breadcrumb{
+  font-size:11px;color:var(--text-muted);margin-bottom:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.breadcrumb strong{color:var(--text-secondary);font-weight:500}
+.title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.page-title{
+  margin:0;font-size:18px;line-height:1.3;font-weight:600;
+  letter-spacing:-.01em;color:var(--text);
+}
+.status-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  height:22px;padding:0 8px;border-radius:2px;
+  border:1px solid var(--border);background:var(--surface-muted);
+  font-size:11px;font-weight:600;color:var(--text-secondary);
+}
+.status-pill::before{content:"";width:7px;height:7px;border-radius:50%;background:#94A3B8}
+.status-pill.open{background:#F3F7FA;color:#356E97;border-color:#D3DFE9}
+.status-pill.open::before{background:#5D97C4}
+.status-pill.draft{background:#FBF6EF;color:#9A6522;border-color:#ECDDC6}
+.status-pill.draft::before{background:#D89A43}
+.status-pill.closed{background:#F3F7F1;color:#5C7F3F;border-color:#DCE7D5}
+.status-pill.closed::before{background:#7DA35E}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px}
+.save-indicator{
+  font-size:11px;color:var(--text-muted);min-width:72px;text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+.save-indicator.saving{color:var(--warn)}
+.save-indicator.saved{color:var(--success)}
+.save-indicator.error{color:var(--danger)}
+
+.banner{
+  display:none;margin:12px 20px 0;padding:10px 12px;
+  border:1px solid #ECDDC6;border-left:3px solid #D89A43;border-radius:2px;
+  background:var(--warn-soft);color:#7A5520;font-size:12px;line-height:1.5;
+}
+.banner.show{display:block}
+.banner.error{border-color:#E8D2D2;border-left-color:#C96A6A;background:var(--danger-soft);color:#8F3E3E}
+
+.content{flex:1;min-height:0;overflow:auto;padding:20px}
+
+/* Empty state */
+.empty-state{height:100%;min-height:320px;display:flex;align-items:center;justify-content:center}
+.empty-card{
+  max-width:560px;width:100%;padding:28px;
+  background:var(--surface);border:1px solid var(--border);border-radius:3px;
+}
+.empty-card h2{margin:0 0 8px;font-size:18px;font-weight:600;letter-spacing:-.01em;color:var(--text)}
+.empty-card p{margin:0;color:var(--text-muted);font-size:13px;line-height:1.7}
+.empty-steps{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+.empty-step{display:flex;gap:10px;font-size:13px;color:var(--text-secondary);line-height:1.6}
+.step-num{
+  width:20px;height:20px;border-radius:2px;
+  background:#F5F6F7;color:var(--text-secondary);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:600;flex-shrink:0;margin-top:1px;
+}
+
+/* Workspace */
+.workspace{
+  display:grid;
+  grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
+  gap:20px;align-items:start;max-width:1800px;
+}
+.panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:3px;
+  min-width:0;
+}
+.panel-header{
+  padding:12px 16px;border-bottom:1px solid var(--border);
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  background:var(--surface-alt);
+}
+.panel-title{
+  margin:0;font-size:12px;font-weight:700;color:var(--text);
+  text-transform:uppercase;letter-spacing:.04em;
+}
+.panel-sub{margin:4px 0 0;font-size:11px;color:var(--text-muted);line-height:1.5}
+.panel-body{padding:16px}
+
+/* Assignment */
+.meta{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0 20px;margin:0 0 16px;padding:0 0 14px;
+  border-bottom:1px solid var(--border-light);
+}
+.meta-item{padding:7px 0;min-width:0}
+.meta-label{display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;text-transform:uppercase;letter-spacing:.05em}
+.meta-value{display:block;font-size:12px;color:var(--text);line-height:1.5;word-break:break-word}
+.meta-value.mono{font-family:var(--mono);font-size:11px;color:var(--text-secondary)}
+.doc{font-size:13px;line-height:1.7;color:var(--text-secondary)}
+.doc > *:first-child{margin-top:0}
+.doc > *:last-child{margin-bottom:0}
+.doc h1,.doc h2,.doc h3,.doc h4{color:var(--text);font-weight:600;line-height:1.35}
+.doc h1{font-size:17px;margin:0 0 10px}
+.doc h2{font-size:13px;margin:20px 0 8px;padding-top:16px;border-top:1px solid var(--border-light);text-transform:none;letter-spacing:0}
+.doc h3{font-size:13px;margin:16px 0 8px}
+.doc h4{font-size:12px;margin:14px 0 6px}
+.doc p{margin:0 0 10px}
+.doc ul,.doc ol{margin:0 0 10px;padding-left:20px}
+.doc li{margin:3px 0}
+.doc table{width:100%;border-collapse:collapse;margin:12px 0;font-size:12px}
+.doc th,.doc td{padding:7px 10px;border:1px solid var(--border);text-align:left;vertical-align:top}
+.doc th{background:#F6F7F9;color:var(--text-secondary);font-weight:600;font-size:11px}
+.doc pre,.doc code{font-family:var(--mono)}
+.doc pre{
+  margin:12px 0;padding:12px;
+  background:#F7F8FA;border:1px solid var(--border-light);border-left:3px solid #C9D3DC;border-radius:2px;
+  overflow:auto;font-size:12px;line-height:1.7;color:var(--text);
+}
+.doc code{font-size:11px;padding:1px 4px;background:#F3F5F7;border:1px solid #E7EAEE;border-radius:2px;color:var(--text)}
+.doc pre code{padding:0;background:transparent;border:0}
+.doc hr{border:0;border-top:1px solid var(--border-light);margin:16px 0}
+
+/* Report */
+.progress{display:flex;align-items:center;gap:10px}
+.progress-track{width:120px;height:4px;background:#DEE3E8;border-radius:1px;overflow:hidden}
+.progress-fill{height:100%;width:0%;background:var(--orange);border-radius:1px}
+.progress-text{font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.report-section{padding:16px;border-bottom:1px solid var(--border-light)}
+.report-section:last-child{border-bottom:0}
+.section-title{margin:0;font-size:12px;font-weight:600;color:var(--text);line-height:1.4}
+.section-hint{margin:4px 0 0;font-size:11px;color:var(--text-muted);line-height:1.6}
+.req{color:#C75A3A;margin-left:2px}
+.opt{color:var(--text-muted);font-weight:500}
+.field{display:flex;flex-direction:column;gap:6px}
+.field + .field{margin-top:14px}
+.section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+textarea.textarea{
+  width:100%;min-height:96px;resize:vertical;
+  padding:9px 10px;
+  border:1px solid var(--border);border-radius:var(--radius);
+  background:var(--surface);color:var(--text);line-height:1.6;font-size:12px;
+}
+textarea.textarea.mono{
+  min-height:160px;font-family:var(--mono);font-size:12px;line-height:1.7;
+  background:#FCFCFC;
+}
+textarea.textarea:disabled{background:#F6F7F8;color:var(--text-muted);cursor:not-allowed}
+textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
+.assessment{margin-top:16px;padding-top:16px;border-top:1px dashed var(--border)}
+.assessment-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+
+.dropzone{
+  margin-top:10px;padding:9px 10px;
+  border:1px dashed #BFC9D2;border-radius:2px;
+  background:#FAFAFA;color:var(--text-muted);font-size:11px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.dropzone.drag{border-color:#8FB2CF;background:var(--blue-soft);color:#3D6E96}
+.dropzone strong{color:var(--text-secondary);font-weight:600}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.thumb{width:148px;border:1px solid var(--border);border-radius:2px;overflow:hidden;background:var(--surface)}
+.thumb-link{display:block;background:#F4F5F7;border-bottom:1px solid var(--border)}
+.thumb img{display:block;width:100%;height:92px;object-fit:cover}
+.thumb-foot{padding:6px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface)}
+.thumb-name{font-size:10px;color:var(--text-muted);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thumb-remove{border:0;background:none;padding:0;color:var(--text-muted);font-size:11px}
+.thumb-remove:hover:not(:disabled){color:var(--danger);text-decoration:underline}
+.thumb-remove:disabled{opacity:.5;cursor:default}
+.thumb-empty{font-size:11px;color:var(--text-muted);padding:2px 0}
+
+.report-footer{
+  padding:10px 16px;border-top:1px solid var(--border);background:#FAFAFA;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.footer-note{font-size:11px;color:var(--text-muted);line-height:1.5}
+
+/* Modal / toast */
+.toast{
+  position:fixed;right:20px;bottom:20px;
+  padding:10px 14px;border-radius:2px;background:#2B343D;color:#F2F4F6;
+  font-size:12px;border:1px solid #3E4852;box-shadow:0 8px 18px rgba(0,0,0,.18);
+  opacity:0;transform:translateY(8px);pointer-events:none;transition:.18s ease;z-index:60;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+.modal{
+  position:fixed;inset:0;background:rgba(31,38,45,.35);
+  display:none;align-items:center;justify-content:center;padding:20px;z-index:50;
+}
+.modal.show{display:flex}
+.modal-card{
+  width:min(460px,100%);background:var(--surface);
+  border:1px solid var(--border);border-radius:3px;
+  box-shadow:0 16px 36px rgba(0,0,0,.18);padding:20px;
+}
+.modal-card h3{margin:0 0 8px;font-size:16px;font-weight:600;color:var(--text)}
+.modal-card p{margin:0;color:var(--text-muted);font-size:13px;line-height:1.7}
+.modal-actions{margin-top:20px;display:flex;justify-content:flex-end;gap:8px}
+.btn-danger{color:#A94444;border-color:#E3CACA;background:#FFF}
+.btn-danger:hover:not(:disabled){background:var(--danger-soft);border-color:#D8B3B3}
+
+@media (max-width:1280px){
+  .workspace{grid-template-columns:1fr}
+}
+@media (max-width:980px){
+  body{overflow:auto}
+  .app,.app.sidebar-collapsed{grid-template-columns:1fr;height:auto;min-height:100vh}
+  .sidebar{border-right:0;border-bottom:1px solid #151A1F;max-height:46vh}
+  .app.sidebar-collapsed .sidebar-header{padding:14px 14px 12px}
+  .app.sidebar-collapsed .brand-row{margin-bottom:14px;justify-content:space-between}
+  .app.sidebar-collapsed .brand-text,
+  .app.sidebar-collapsed .import-btn,
+  .app.sidebar-collapsed .search,
+  .app.sidebar-collapsed .seg{display:flex}
+  .app.sidebar-collapsed .group-toggle,
+  .app.sidebar-collapsed .group-items,
+  .app.sidebar-collapsed .nav-main{display:block}
+  .app.sidebar-collapsed .group-items .nav-item{display:flex}
+  .app.sidebar-collapsed .list{padding:10px 8px 12px}
+  .app.sidebar-collapsed .nav-item{justify-content:flex-start;padding:7px 10px 7px 10px;border-left-color:transparent}
+  .app.sidebar-collapsed .nav-status{width:7px;height:7px;margin-top:6px}
+  .content{overflow:visible}
+}
+@media (max-width:720px){
+  .topbar{padding:12px 14px}
+  .content{padding:14px}
+  .panel-header,.panel-body,.report-section,.report-footer{padding-left:14px;padding-right:14px}
+  .meta{grid-template-columns:1fr}
+  .topbar-right{width:100%;justify-content:flex-start}
+  .save-indicator{text-align:left;min-width:0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand-row">
+        <div class="brand">
+          <div class="brand-mark">SPL</div>
+          <div class="brand-text">
+            <div class="brand-name">SPL Ticketing</div>
+            <div class="brand-sub">Investigation workspace</div>
+          </div>
+        </div>
+        <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Minimize sidebar" aria-expanded="true" title="Minimize sidebar">‹</button>
+      </div>
+      <button class="btn btn-primary import-btn" id="importBtn" type="button">Import assignment</button>
+      <input type="file" id="file" accept=".md,text/markdown,text/plain" hidden>
+      <div class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input class="input" id="search" type="search" placeholder="Find assignment..." aria-label="Search assignments">
+      </div>
+      <div class="seg" aria-label="Assignment filter">
+        <button type="button" class="seg-btn" data-tab="open" id="tab-open">Open <span class="seg-count" id="count-open">0</span></button>
+        <button type="button" class="seg-btn active" data-tab="draft" id="tab-draft">Draft <span class="seg-count" id="count-draft">0</span></button>
+        <button type="button" class="seg-btn" data-tab="closed" id="tab-closed">Closed <span class="seg-count" id="count-closed">0</span></button>
+      </div>
+    </div>
+    <div class="list" id="list" aria-label="Assignments"></div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="breadcrumb" id="breadcrumb">Assignments</div>
+        <div class="title-row">
+          <h1 class="page-title" id="pageTitle">No assignment selected</h1>
+          <span class="status-pill" id="statusPill" style="display:none">Open</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="save-indicator" id="gitNotice" style="display:none;color:#b45309;font-size:12px;max-width:340px;text-align:right"></span>
+        <span class="save-indicator" id="saveState">Ready</span>
+        <button class="btn btn-ghost btn-sm" id="copyBtn" type="button" style="display:none" title="Copy report markdown">Copy report</button>
+        <button class="btn btn-ghost btn-sm" id="downloadBtn" type="button" style="display:none" title="Download report.md">Download</button>
+        <button class="btn btn-ghost btn-sm btn-danger-text" id="deleteBtn" type="button" style="display:none" title="Delete ticket">Delete</button>
+        <button class="btn" id="reopenBtn" type="button" style="display:none">Reopen</button>
+        <button class="btn btn-primary" id="submitBtn" type="button" style="display:none">Submit</button>
+      </div>
+    </div>
+
+    <div class="banner" id="banner" role="status" aria-live="polite"></div>
+
+    <div class="content">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-card">
+          <h2>No assignment selected</h2>
+          <p>Import an assignment markdown file to create a local ticket. Select an assignment from the sidebar to review the brief and document your investigation.</p>
+          <div class="empty-steps">
+            <div class="empty-step"><span class="step-num">1</span><span>Import an assignment markdown file.</span></div>
+            <div class="empty-step"><span class="step-num">2</span><span>Review the brief and complete the investigation report.</span></div>
+            <div class="empty-step"><span class="step-num">3</span><span>Submit when the required fields and evidence are ready.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="workspace" id="workspace" style="display:none">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Assignment brief</h2>
+              <p class="panel-sub">Source assignment and investigation instructions.</p>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="meta" id="metaGrid"></div>
+            <article class="doc" id="assignmentDoc"></article>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Investigation report</h2>
+              <p class="panel-sub">Document your findings. Changes are saved automatically.</p>
+            </div>
+            <div class="progress">
+              <span class="progress-text" id="progressText">0/5 required</span>
+              <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+            </div>
+          </div>
+          <div id="reportForm"></div>
+          <div class="report-footer">
+            <div class="footer-note" id="footerNote">Required for submission: SPL query, findings, and at least one screenshot.</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal" id="modal" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <p id="modalMsg"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="modalCancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="modalOk">Confirm</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" aria-live="polite"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const FIELDS = [
+  { key:'obj',  label:'Investigation objective', hint:'State what you are trying to confirm or investigate.', required:true,  placeholder:'Describe the objective, scope, and expected outcome.' },
+  { key:'spl',  label:'SPL query', hint:'The SPL query used for this investigation step.', required:true, placeholder:'index=... | ...', mono:true, querySet:true },
+  { key:'expl', label:'Query explanation', hint:'Explain how this query works and why it answers the objective.', required:true, placeholder:'Explain the logic, key fields, and commands used.', querySet:true },
+  { key:'evid', label:'Screenshots / evidence', hint:'Attach screenshots or paste images for this query. At least one screenshot is required before submission.', required:true, placeholder:'Add notes about the evidence, and paste or upload screenshots.', evidence:true, querySet:true },
+  { key:'find', label:'Findings and conclusion', hint:'Summarize the results and the conclusion.', required:true, placeholder:'Document the actual results, notable activity, and outcome.' },
+  { key:'fp',   label:'False positives', hint:'Legitimate activity that could appear suspicious.', required:false, placeholder:'Describe likely false positives, or mark as not applicable.', group:'assessment' },
+  { key:'fn',   label:'False negatives', hint:'Suspicious activity this query may miss.', required:false, placeholder:'Describe likely false negatives, or mark as not applicable.', group:'assessment' },
+  { key:'lim',  label:'Detection limitations', hint:'Blind spots, data gaps, or assumptions.', required:false, placeholder:'Describe limitations, or mark as not applicable.', group:'assessment' },
+  { key:'rec',  label:'Recommendations', hint:'Practical next steps based on the findings.', required:true, placeholder:'List concrete follow-up actions or monitoring recommendations.' }
+];
+
+let tickets = [];
+let activeTab = 'open';
+let currentKey = null;
+let currentTicket = null;
+const COLLAPSED_LEVELS_KEY = 'spl-ticketing.collapsedLevels.v1';
+let collapsedLevels = loadCollapsedLevels();
+function loadCollapsedLevels() {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_LEVELS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr.filter(x => typeof x === 'string') : []);
+  } catch (e) {
+    return new Set();
+  }
+}
+function saveCollapsedLevels() {
+  try { localStorage.setItem(COLLAPSED_LEVELS_KEY, JSON.stringify([...collapsedLevels])); } catch (e) { /* fallback: keep in-memory only */ }
+}
+function setLevelCollapsed(level, collapsed) {
+  if (collapsed) collapsedLevels.add(level); else collapsedLevels.delete(level);
+  saveCollapsedLevels();
+}
+function expandLevelForKey(key) {
+  const t = tickets.find(x => x.key === key);
+  if (!t) return;
+  const level = t.level || 'Uncategorized';
+  if (collapsedLevels.has(level)) { collapsedLevels.delete(level); saveCollapsedLevels(); }
+}
+let locked = false;
+let saveTimer = null;
+let saving = false;
+let queuedSave = false;
+
+function toast(msg, kind='info') {
+  const el = $('toast');
+  el.textContent = msg;
+  el.style.background = kind === 'error' ? '#A94444' : kind === 'ok' ? '#5E7F45' : '#2B343D';
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+function setSaveState(text, cls='') {
+  const el = $('saveState');
+  el.textContent = text;
+  el.className = 'save-indicator ' + cls;
+}
+function showBanner(msg, kind='warn') {
+  const el = $('banner');
+  el.textContent = msg || '';
+  el.className = 'banner show ' + (kind === 'error' ? 'error' : '');
+}
+function clearBanner() { $('banner').textContent = ''; $('banner').className = 'banner'; }
+function showError(msg) { showBanner(msg, 'error'); }
+function showGitWarning(msg) {
+  const el = $('gitNotice');
+  if (!el) return;
+  if (!msg) { el.style.display = 'none'; el.textContent = ''; el.title = ''; return; }
+  el.style.display = 'inline';
+  const pushFailure = msg.startsWith('committed locally, but push failed:');
+  el.textContent = pushFailure
+    ? 'Committed locally, but not pushed: ' + msg.slice('committed locally, but push failed:'.length).trim()
+    : 'Saved, but not committed: ' + msg;
+  el.title = msg;
+}
+function clearGitWarning() { showGitWarning(''); }
+
+async function api(path, options={}) {
+  const res = await fetch(path, { ...options, headers: { 'X-Requested-With': 'ticketing', ...(options.headers || {}) } });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!res.ok) throw new Error((data && data.error) || text || `Request failed (${res.status})`);
+  return data;
+}
+
+function escInline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+function md(src) {
+  const lines = String(src || '').replace(/\r\n/g, '\n').split('\n');
+  let html = '';
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      const code = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith('```')) { code.push(lines[i]); i++; }
+      if (i < lines.length) i++;
+      html += '<pre><code>' + esc(code.join('\n')) + '</code></pre>';
+      continue;
+    }
+    if (/^\|/.test(line)) {
+      const rows = [];
+      while (i < lines.length && /^\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+      const body = rows.filter(r => !/^\|[\s\-:|]+\|?$/.test(r));
+      html += '<table>' + body.map((row, idx) => {
+        const cells = row.replace(/^\||\|\s*$/g, '').split('|').map(c => escInline(c.trim()));
+        const tag = idx === 0 ? 'th' : 'td';
+        return '<tr>' + cells.map(c => `<${tag}>${c}</${tag}>`).join('') + '</tr>';
+      }).join('') + '</table>';
+      continue;
+    }
+    const heading = line.match(/^(#{1,5})\s+(.*)/);
+    if (heading) {
+      const level = Math.min(6, heading[1].length + 1);
+      html += `<h${level}>${escInline(heading[2].trim())}</h${level}>`;
+      i++; continue;
+    }
+    if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+      const ordered = /^\s*\d+\.\s+/.test(line);
+      html += ordered ? '<ol>' : '<ul>';
+      while (i < lines.length && (ordered ? /^\s*\d+\.\s+/.test(lines[i]) : /^\s*[-*]\s+/.test(lines[i]))) {
+        html += '<li>' + escInline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, '')) + '</li>';
+        i++;
+      }
+      html += ordered ? '</ol>' : '</ul>';
+      continue;
+    }
+    if (/^-{3,}$/.test(line.trim())) { html += '<hr>'; i++; continue; }
+    if (!line.trim()) { i++; continue; }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !lines[i].startsWith('```') && !/^\|/.test(lines[i]) && !/^(#{1,5})\s+/.test(lines[i]) && !/^\s*([-*]|\d+\.)\s+/.test(lines[i]) && !/^-{3,}$/.test(lines[i].trim())) {
+      para.push(lines[i].trim()); i++;
+    }
+    html += '<p>' + escInline(para.join(' ')) + '</p>';
+  }
+  return html || '<p class="muted">No assignment content.</p>';
+}
+
+function statusLabel(status) {
+  if (status === 'closed') return 'Closed';
+  if (status === 'draft') return 'Draft';
+  return 'Open';
+}
+function fmtDate(s) {
+  if (!s) return '—';
+  const d = new Date(String(s).replace(' ', 'T'));
+  if (isNaN(d.getTime())) return s;
+  return d.toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' });
+}
+function fmtDateTime(s) {
+  if (!s) return '—';
+  const d = new Date(String(s).replace(' ', 'T'));
+  if (isNaN(d.getTime())) return s;
+  return d.toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' }) + ' ' + d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+}
+
+function updateCounts() {
+  $('count-open').textContent = tickets.filter(t => (t.status || 'open') === 'open').length;
+  $('count-draft').textContent = tickets.filter(t => t.status === 'draft').length;
+  $('count-closed').textContent = tickets.filter(t => t.status === 'closed').length;
+}
+function filteredTickets() {
+  const q = $('search').value.trim().toLowerCase();
+  return tickets
+    .filter(t => activeTab === 'open' ? (t.status || 'open') === 'open' : t.status === activeTab)
+    .filter(t => !q || [t.id, t.title, t.level, t.category].join(' ').toLowerCase().includes(q));
+}
+function renderList() {
+  updateCounts();
+  const rows = filteredTickets();
+  if (!rows.length) {
+    const emptyText = tickets.length
+      ? ({ open:'No open tickets. Import an assignment to start.', draft:'No draft tickets. Start writing a ticket to see it here.', closed:'No closed tickets. Submit a draft to see it here.' }[activeTab] || 'No assignments match this filter.')
+      : 'No assignments yet. Import an assignment markdown file to begin.';
+    $('list').innerHTML = `<div class="empty-list">${emptyText}</div>`;
+    return;
+  }
+  const groups = [];
+  const byLevel = new Map();
+  rows.forEach(t => {
+    const level = t.level || 'Uncategorized';
+    if (!byLevel.has(level)) { const g = { level, items: [] }; byLevel.set(level, g); groups.push(g); }
+    byLevel.get(level).items.push(t);
+  });
+  let html = '';
+  groups.forEach(g => {
+    const collapsed = collapsedLevels.has(g.level);
+    const panelId = 'group-' + g.level.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    html += `<div class="group">
+      <button type="button" class="group-toggle" data-level-toggle="${esc(g.level)}" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="${esc(panelId)}" title="${esc(g.level)}">
+        <span class="group-chevron" aria-hidden="true">${collapsed ? '▸' : '▾'}</span>
+        <span class="group-name">${esc(g.level)}</span>
+        <span class="group-count">${g.items.length}</span>
+      </button>
+      <div class="group-items" id="${esc(panelId)}" ${collapsed ? 'hidden' : ''}>`;
+    g.items.forEach(t => {
+      const meta = [t.status === 'closed' ? `Closed${t.submitted ? ` · ${fmtDate(t.submitted)}` : ''}` : t.category].filter(Boolean).join(' · ');
+      html += `
+        <button type="button" class="nav-item ${t.key === currentKey ? 'selected' : ''}" data-key="${esc(t.key)}" title="${esc((t.id || 'Assignment') + ' — ' + (t.title || 'Untitled assignment'))}">
+          <span class="nav-status ${esc(t.status || 'open')}" aria-hidden="true"></span>
+          <div class="nav-main">
+            <span class="nav-id">${esc(t.id || 'Assignment')}</span>
+            <span class="nav-title" title="${esc(t.title || 'Untitled assignment')}">${esc(t.title || 'Untitled assignment')}</span>
+            <span class="nav-meta">${esc(meta || statusLabel(t.status))}</span>
+          </div>
+        </button>`;
+    });
+    html += `</div></div>`;
+  });
+  $('list').innerHTML = html;
+  $('list').querySelectorAll('[data-level-toggle]').forEach(btn => btn.addEventListener('click', () => {
+    const level = btn.dataset.levelToggle;
+    const collapsed = collapsedLevels.has(level);
+    setLevelCollapsed(level, !collapsed);
+    renderList();
+  }));
+  $('list').querySelectorAll('[data-key]').forEach(btn => btn.addEventListener('click', async () => {
+    const key = btn.dataset.key;
+    if (key === currentKey) { await closeTicket(); return; }
+    await openTicket(key);
+  }));
+}
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('[data-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+  renderList();
+}
+async function refresh(selectKey) {
+  tickets = await api('/api/tickets');
+  renderList();
+  if (selectKey) await openTicket(selectKey);
+  else if (currentKey) {
+    const exists = tickets.find(t => t.key === currentKey);
+    if (!exists) { currentKey = null; currentTicket = null; showEmpty(); }
+    else renderList();
+  }
+}
+let querySets = [{ spl:'', expl:'', evid:'' }];
+
+function showEmpty() {
+  $('emptyState').style.display = 'flex';
+  $('workspace').style.display = 'none';
+  $('breadcrumb').textContent = 'Assignments';
+  $('pageTitle').textContent = 'No assignment selected';
+  $('statusPill').style.display = 'none';
+  $('submitBtn').style.display = 'none';
+  $('reopenBtn').style.display = 'none';
+  $('copyBtn').style.display = 'none';
+  $('downloadBtn').style.display = 'none';
+  $('deleteBtn').style.display = 'none';
+  setSaveState('Ready', '');
+  clearBanner();
+}
+
+async function closeTicket() {
+  await flushSave();
+  currentKey = null;
+  currentTicket = null;
+  locked = false;
+  showEmpty();
+  renderList();
+}
+function fieldValue(key) { const el = document.getElementById('f_' + key); return el ? el.value : ''; }
+function parseQuerySets(data) {
+  const spl = (data.spl || '').trim();
+  const expl = (data.expl || '').trim();
+  const evid = (data.evid || '').trim();
+  // New format: sections marked by "--- Query N ---"
+  const marker = /\n?\s*--- Query \d+ ---\s*\n?/g;
+  const hasMarkers = marker.test(spl) || marker.test(expl) || marker.test(evid);
+  if (hasMarkers) {
+    const splitMarked = (text) => String(text || '').split(/\n?\s*--- Query \d+ ---\s*\n?/).map(s => s.trim());
+    const splParts = splitMarked(spl);
+    const explParts = splitMarked(expl);
+    const evidParts = splitMarked(evid);
+    const n = Math.max(splParts.length, explParts.length, evidParts.length, 1);
+    const sets = [];
+    for (let i = 0; i < n; i++) sets.push({ spl: splParts[i] || '', expl: explParts[i] || '', evid: evidParts[i] || '' });
+    return sets.length ? sets : [{ spl:'', expl:'', evid:'' }];
+  }
+  return [{ spl: data.spl || '', expl: data.expl || '', evid: data.evid || '' }];
+}
+function syncQuerySetsFromDom() {
+  querySets = querySets.map((_, i) => ({
+    spl: fieldValue('spl_' + i),
+    expl: fieldValue('expl_' + i),
+    evid: fieldValue('evid_' + i)
+  }));
+}
+function serializeQuerySets() {
+  syncQuerySetsFromDom();
+  if (querySets.length === 1) {
+    return { spl: querySets[0].spl || '', expl: querySets[0].expl || '', evid: querySets[0].evid || '' };
+  }
+  const join = (key) => querySets.map((s, i) => `--- Query ${i + 1} ---\n${(s[key] || '').trim()}`).join('\n\n').trim();
+  return { spl: join('spl'), expl: join('expl'), evid: join('evid') };
+}
+
+function collectData() {
+  const out = {};
+  FIELDS.forEach(f => {
+    if (f.querySet) return;
+    out[f.key] = fieldValue(f.key);
+  });
+  Object.assign(out, serializeQuerySets());
+  return out;
+}
+function hasScreenshot(text) { return /!\[[^\]]*\]\(screenshots\/[0-9]+\.[a-z]+\)/.test(text || ''); }
+function anyScreenshot() { return querySets.some((_, i) => hasScreenshot(fieldValue('evid_' + i))); }
+function allQueriesFilled() { return querySets.length > 0 && querySets.every((_, i) => fieldValue('spl_' + i).trim()); }
+function allExplanationsFilled() { return querySets.length > 0 && querySets.every((_, i) => fieldValue('expl_' + i).trim()); }
+function completionInfo() {
+  let total = 0, done = 0;
+  // objective
+  total++; if (fieldValue('obj').trim()) done++;
+  // query sets: each needs spl+expl, and at least one screenshot overall
+  querySets.forEach((_, i) => {
+    total++; if (fieldValue('spl_' + i).trim()) done++;
+    total++; if (fieldValue('expl_' + i).trim()) done++;
+  });
+  total++; if (anyScreenshot()) done++;
+  // findings + recommendations
+  total++; if (fieldValue('find').trim()) done++;
+  total++; if (fieldValue('rec').trim()) done++;
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+function updateProgress() {
+  const info = completionInfo();
+  $('progressText').textContent = `${info.done}/${info.total} required`;
+  $('progressFill').style.width = info.pct + '%';
+}
+function markMissing(missing) {
+  FIELDS.forEach(f => {
+    if (f.querySet) return;
+    const el = document.getElementById('f_' + f.key);
+    if (el) el.classList.toggle('missing', missing.includes(f.key));
+  });
+  querySets.forEach((_, i) => {
+    const spl = document.getElementById('f_spl_' + i);
+    const expl = document.getElementById('f_expl_' + i);
+    const evid = document.getElementById('f_evid_' + i);
+    if (spl) spl.classList.toggle('missing', missing.includes('spl') && !spl.value.trim());
+    if (expl) expl.classList.toggle('missing', missing.includes('expl') && !expl.value.trim());
+    if (evid) evid.classList.toggle('missing', missing.includes('evid') && !anyScreenshot());
+  });
+}
+function validateForSubmit() {
+  const missing = [];
+  if (!allQueriesFilled()) missing.push('spl');
+  if (!allExplanationsFilled()) missing.push('expl');
+  if (!fieldValue('find').trim()) missing.push('find');
+  if (!anyScreenshot()) missing.push('evid');
+  markMissing(missing);
+  return missing;
+}
+function missingLabels(keys) {
+  const map = { spl:'SPL query (for each query set)', expl:'Query explanation (for each query set)', find:'Findings and conclusion', evid:'at least one screenshot' };
+  return keys.map(k => map[k] || k);
+}
+function renderMeta(meta, status) {
+  const items = [
+    ['Level', meta.level],
+    ['Category', meta.category],
+    ['Query file', meta.query, true],
+    ['Status', statusLabel(status.status)],
+    ['Closed', status.submitted ? fmtDateTime(status.submitted) : null]
+  ].filter(([, value]) => value);
+  $('metaGrid').innerHTML = items.map(([label, value, mono]) => `
+    <div class="meta-item">
+      <span class="meta-label">${esc(label)}</span>
+      <span class="meta-value ${mono ? 'mono' : ''}">${esc(value)}</span>
+    </div>`).join('') || '<div class="meta-item"><span class="meta-label">Assignment</span><span class="meta-value">No metadata</span></div>';
+}
+function reportField(field, value) {
+  const required = field.required ? '<span class="req">*</span>' : '<span class="opt">(optional)</span>';
+  return `
+    <div class="field" id="block_${esc(field.key)}">
+      <div>
+        <label class="section-title" for="f_${esc(field.key)}">${esc(field.label)} ${required}</label>
+        <p class="section-hint">${esc(field.hint)}</p>
+      </div>
+      <textarea id="f_${esc(field.key)}" class="textarea ${field.mono ? 'mono' : ''}" placeholder="${esc(field.placeholder || '')}" ${locked ? 'disabled' : ''} aria-label="${esc(field.label)}">${esc(value)}</textarea>
+    </div>`;
+}
+function renderReport(data) {
+  querySets = parseQuerySets(data);
+  const assessment = FIELDS.filter(f => f.group === 'assessment');
+  const objField = FIELDS.find(f => f.key === 'obj');
+  const findField = FIELDS.find(f => f.key === 'find');
+  const recField = FIELDS.find(f => f.key === 'rec');
+
+  let html = '';
+  // Objective
+  html += `<div class="report-section" id="sec-obj">${reportField(objField, data.obj || '')}</div>`;
+
+  // Query sets
+  html += `<div class="report-section" id="sec-queries">
+    <div class="section-head" style="margin-bottom:12px">
+      <div>
+        <h3 class="section-title">SPL queries & evidence <span class="req">*</span></h3>
+        <p class="section-hint">Add one or more query sets. Each set includes an SPL query, explanation, and screenshots/evidence.</p>
+      </div>
+      <button type="button" class="btn btn-sm" id="addQuerySetBtn" ${locked ? 'disabled' : ''}>Add query set</button>
+    </div>
+    <div id="querySetsWrap">${renderQuerySets()}</div>
+  </div>`;
+
+  // Findings, assessment, recommendations
+  html += `<div class="report-section" id="sec-find">${reportField(findField, data.find || '')}</div>`;
+  html += `
+    <div class="report-section" id="sec-assessment">
+      <div class="assessment-top">
+        <div>
+          <h3 class="section-title">False positive / false negative assessment <span class="opt">(recommended)</span></h3>
+          <p class="section-hint">Document what the detection might miss or misinterpret. Use "Not applicable" only when justified.</p>
+        </div>
+        <button type="button" class="btn btn-sm" id="markNaBtn" ${locked ? 'disabled' : ''}>Mark N/A</button>
+      </div>
+      <div>${assessment.map(f => reportField(f, data[f.key] || '')).join('')}</div>
+    </div>`;
+  html += `<div class="report-section" id="sec-rec">${reportField(recField, data.rec || '')}</div>`;
+
+  $('reportForm').innerHTML = html + '<input type="file" id="pick" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>';
+
+  bindReportFields(data);
+  bindQuerySetControls();
+  renderAllThumbs();
+  updateProgress();
+  validateForSubmit();
+}
+
+function renderQuerySets() {
+  return querySets.map((set, i) => querySetBlock(set, i, querySets.length)).join('');
+}
+
+function querySetBlock(set, i, total) {
+  const n = i + 1;
+  const removeBtn = (total > 1 && !locked) ? `<button type="button" class="btn btn-sm btn-danger-text" data-remove-set="${i}">Remove</button>` : '';
+  return `
+    <div class="query-set" data-set-index="${i}" style="border:1px solid var(--border-light);border-radius:3px;padding:14px;margin-bottom:12px;background:var(--surface-muted)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border-light)">
+        <div style="font-size:11px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.05em">Query set ${n}</div>
+        ${removeBtn}
+      </div>
+      <div class="field">
+        <div>
+          <label class="section-title" for="f_spl_${i}">SPL query <span class="req">*</span></label>
+          <p class="section-hint">The SPL query used for this investigation step.</p>
+        </div>
+        <textarea id="f_spl_${i}" class="textarea mono" placeholder="index=... | ..." ${locked ? 'disabled' : ''} aria-label="SPL query ${n}">${esc(set.spl || '')}</textarea>
+      </div>
+      <div class="field">
+        <div>
+          <label class="section-title" for="f_expl_${i}">Query explanation <span class="req">*</span></label>
+          <p class="section-hint">Explain how this query works and why it answers the objective.</p>
+        </div>
+        <textarea id="f_expl_${i}" class="textarea" placeholder="Explain the logic, key fields, and commands used." ${locked ? 'disabled' : ''} aria-label="Query explanation ${n}">${esc(set.expl || '')}</textarea>
+      </div>
+      <div class="field">
+        <div>
+          <label class="section-title" for="f_evid_${i}">Screenshots / evidence <span class="req">*</span></label>
+          <p class="section-hint">Attach screenshots or paste images for this query. At least one screenshot across all query sets is required before submission.</p>
+        </div>
+        <textarea id="f_evid_${i}" class="textarea" placeholder="Add notes about the evidence, and paste or upload screenshots." ${locked ? 'disabled' : ''} aria-label="Screenshots / evidence ${n}" data-evidence-index="${i}">${esc(set.evid || '')}</textarea>
+        <div class="dropzone" id="dropZone_${i}" data-drop-index="${i}">
+          <div><strong>Add evidence:</strong> paste an image, drag files here, or use the file picker.</div>
+          <button type="button" class="btn btn-sm" data-pick-index="${i}" ${locked ? 'disabled' : ''}>Add screenshot</button>
+        </div>
+        <div class="thumbs" id="thumbs_${i}"></div>
+      </div>
+    </div>`;
+}
+
+function bindReportFields(data) {
+  // non-query-set fields
+  FIELDS.filter(f => !f.querySet).forEach(field => {
+    const el = document.getElementById('f_' + field.key);
+    if (!el) return;
+    el.value = data[field.key] || '';
+    el.disabled = locked;
+    el.addEventListener('input', () => {
+      if (el.classList.contains('missing')) validateForSubmit();
+      scheduleSave();
+      updateProgress();
+    });
+  });
+  const markNaBtn = $('markNaBtn');
+  if (markNaBtn) markNaBtn.onclick = () => {
+    if (locked) return;
+    ['fp','fn','lim'].forEach(k => { const el = $('f_' + k); if (el && !el.value.trim()) el.value = 'Not applicable'; });
+    scheduleSave(); updateProgress(); toast('Empty assessment fields marked as not applicable.');
+  };
+}
+let pendingPickIndex = 0;
+
+function renderAllThumbs() {
+  querySets.forEach((_, i) => renderThumbs(i));
+}
+
+function bindQuerySetControls() {
+  const addBtn = $('addQuerySetBtn');
+  if (addBtn) addBtn.onclick = () => {
+    if (locked) return;
+    syncQuerySetsFromDom();
+    querySets.push({ spl:'', expl:'', evid:'' });
+    $('querySetsWrap').innerHTML = renderQuerySets();
+    bindQuerySetControls();
+    renderAllThumbs();
+    updateProgress();
+    scheduleSave();
+  };
+
+  querySets.forEach((_, i) => {
+    const spl = document.getElementById('f_spl_' + i);
+    const expl = document.getElementById('f_expl_' + i);
+    const evid = document.getElementById('f_evid_' + i);
+    [spl, expl, evid].forEach(el => {
+      if (!el) return;
+      el.disabled = locked;
+      el.addEventListener('input', () => {
+        if (el.classList.contains('missing')) validateForSubmit();
+        scheduleSave();
+        updateProgress();
+      });
+    });
+    if (evid) {
+      evid.addEventListener('paste', (e) => onPasteEvidence(e, i));
+      evid.addEventListener('dragover', e => { if (locked) return; e.preventDefault(); $('dropZone_' + i)?.classList.add('drag'); });
+      evid.addEventListener('dragleave', () => $('dropZone_' + i)?.classList.remove('drag'));
+      evid.addEventListener('drop', (e) => onDropEvidence(e, i));
+    }
+    const drop = $('dropZone_' + i);
+    if (drop) {
+      drop.addEventListener('dragover', e => { if (locked) return; e.preventDefault(); drop.classList.add('drag'); });
+      drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+      drop.addEventListener('drop', (e) => onDropEvidence(e, i));
+    }
+    const pickBtn = document.querySelector('[data-pick-index="' + i + '"]');
+    if (pickBtn) pickBtn.onclick = () => { if (!locked) { pendingPickIndex = i; $('pick').click(); } };
+  });
+
+  document.querySelectorAll('[data-remove-set]').forEach(btn => {
+    btn.onclick = async () => {
+      if (locked) return;
+      const idx = Number(btn.dataset.removeSet);
+      if (querySets.length <= 1) return;
+      const ok = await confirmDialog({
+        title: 'Remove this query set?',
+        message: `Query set ${idx + 1} and its text will be removed from the report. Screenshot files already uploaded will remain in the ticket folder unless removed manually.`,
+        okText: 'Remove query set',
+        danger: true
+      });
+      if (!ok) return;
+      syncQuerySetsFromDom();
+      querySets.splice(idx, 1);
+      $('querySetsWrap').innerHTML = renderQuerySets();
+      bindQuerySetControls();
+      renderAllThumbs();
+      updateProgress();
+      scheduleSave();
+    };
+  });
+
+  const pick = $('pick');
+  if (pick) pick.onchange = async e => {
+    const files = [...(e.target.files || [])];
+    e.target.value = '';
+    const idx = pendingPickIndex ?? 0;
+    for (const file of files) await uploadScreenshot(file, idx);
+  };
+}
+
+function evidenceNamesFor(index) {
+  const value = fieldValue('evid_' + index);
+  return [...value.matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g)].map(m => ({ path:m[1], name:m[2] }));
+}
+function renderThumbs(index) {
+  const box = $('thumbs_' + index); if (!box) return;
+  const items = evidenceNamesFor(index);
+  if (!items.length) { box.innerHTML = '<div class="thumb-empty">No screenshots attached yet.</div>'; return; }
+  box.innerHTML = items.map(item => `
+    <div class="thumb">
+      <a class="thumb-link" href="/files/${esc(currentKey)}/${esc(item.path)}" target="_blank" rel="noopener" title="Open ${esc(item.name)}">
+        <img src="/files/${esc(currentKey)}/${esc(item.path)}" alt="${esc(item.name)}" loading="lazy">
+      </a>
+      <div class="thumb-foot">
+        <span class="thumb-name" title="${esc(item.name)}">${esc(item.name)}</span>
+        <button type="button" class="thumb-remove" data-remove-shot="${esc(item.name)}" data-remove-index="${index}" ${locked ? 'disabled' : ''}>Remove</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('[data-remove-shot]').forEach(btn => btn.addEventListener('click', () => removeScreenshot(btn.dataset.removeShot, Number(btn.dataset.removeIndex))));
+}
+async function onPasteEvidence(e, index) {
+  if (locked) return;
+  const items = [...(e.clipboardData?.items || [])].filter(item => item.type.startsWith('image/'));
+  if (!items.length) return;
+  e.preventDefault();
+  for (const item of items) { const file = item.getAsFile(); if (file) await uploadScreenshot(file, index); }
+}
+async function onDropEvidence(e, index) {
+  if (locked) return;
+  e.preventDefault();
+  $('dropZone_' + index)?.classList.remove('drag');
+  const files = [...(e.dataTransfer?.files || [])].filter(file => file.type.startsWith('image/'));
+  for (const file of files) await uploadScreenshot(file, index);
+}
+async function uploadScreenshot(file, index) {
+  if (locked || !currentKey) return;
+  try {
+    setSaveState('Uploading…', 'saving');
+    const result = await api('/api/screenshot?key=' + encodeURIComponent(currentKey), {
+      method:'POST', headers:{ 'Content-Type': file.type || 'application/octet-stream' }, body:file
+    });
+    const el = $('f_evid_' + index);
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    const before = el.value.slice(0, start);
+    const after = el.value.slice(end);
+    const prefix = before && !before.endsWith('\n') ? '\n' : '';
+    const suffix = after && !after.startsWith('\n') ? '\n' : '';
+    const snippet = `${prefix}![screenshot ${result.name}](screenshots/${result.name})${suffix}`;
+    el.value = before + snippet + after;
+    const pos = (before + snippet).length;
+    el.focus(); el.setSelectionRange(pos, pos);
+    renderThumbs(index); markMissing(validateForSubmit()); scheduleSave(); updateProgress();
+  } catch (e) {
+    setSaveState('Upload failed', 'error');
+    showError(e.message || 'Upload failed.');
+  }
+}
+async function removeScreenshot(name, index) {
+  if (locked || !currentKey) return;
+  const ok = await confirmDialog({ title:'Remove screenshot?', message:`This removes the reference from this query set and deletes ${name} from the ticket folder.`, okText:'Remove screenshot', danger:true });
+  if (!ok) return;
+  try {
+    await api('/api/screenshot-delete?key=' + encodeURIComponent(currentKey), { method:'POST', body: JSON.stringify({ name }) });
+    const el = $('f_evid_' + index);
+    const kept = el.value.split('\n').filter(line => !line.includes(`](screenshots/${name})`));
+    el.value = kept.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + (kept.some(l => l.trim()) ? '\n' : '');
+    renderThumbs(index); markMissing(validateForSubmit()); scheduleSave(); updateProgress(); toast('Screenshot removed.', 'ok');
+  } catch (e) { showError(e.message || 'Could not remove screenshot.'); }
+}
+async function openTicket(key) {
+  await flushSave();
+  let ticket;
+  try {
+    ticket = await api('/api/ticket?key=' + encodeURIComponent(key));
+  } catch (e) {
+    showError(e.message);
+    return;
+  }
+
+  currentKey = key;
+  currentTicket = ticket;
+  locked = ticket.status?.status === 'closed';
+  expandLevelForKey(key);
+  clearBanner();
+
+  $('emptyState').style.display = 'none';
+  $('workspace').style.display = 'grid';
+
+  const rawMeta = ticket.meta || {};
+  const meta = {
+    id: rawMeta.id || rawMeta.ID || '',
+    title: rawMeta.title || rawMeta.Title || 'Untitled assignment',
+    level: rawMeta.level || rawMeta.Level || '',
+    category: rawMeta.category || rawMeta.Category || '',
+    query: rawMeta.query || rawMeta.Query || ''
+  };
+  const status = ticket.status || { status: 'open' };
+  $('breadcrumb').textContent = [meta.level || 'Assignments', meta.category || null].filter(Boolean).join(' / ');
+  $('pageTitle').textContent = (meta.id ? meta.id + ' · ' : '') + meta.title;
+  $('statusPill').style.display = 'inline-flex';
+  $('statusPill').className = 'status-pill ' + (status.status || 'open');
+  $('statusPill').textContent = statusLabel(status.status || 'open');
+
+  renderMeta(meta, status);
+  $('assignmentDoc').innerHTML = md(ticket.part1 || '');
+  renderReport(ticket.data || {});
+  clearGitWarning();
+
+  $('submitBtn').style.display = locked ? 'none' : 'inline-flex';
+  $('reopenBtn').style.display = locked ? 'inline-flex' : 'none';
+  $('copyBtn').style.display = 'inline-flex';
+  $('downloadBtn').style.display = 'inline-flex';
+  $('deleteBtn').style.display = 'inline-flex';
+
+  $('footerNote').textContent = locked
+    ? `Closed${status.submitted ? ` on ${fmtDateTime(status.submitted)}` : ''}. Reopen to make changes.`
+    : 'Required for submission: each query set needs SPL + explanation, findings, and at least one screenshot overall.';
+
+  setSaveState(locked ? 'Locked' : 'Ready', '');
+  renderList();
+}
+
+function scheduleSave() {
+  if (locked || !currentKey) return;
+  setSaveState('Unsaved changes…', 'saving');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 700);
+}
+async function flushSave() {
+  if (!saveTimer) return false;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  return saveNow();
+}
+async function saveNow() {
+  if (!currentKey || locked) return false;
+  if (saving) { queuedSave = true; return false; }
+  saving = true;
+  setSaveState('Saving…', 'saving');
+  try {
+    const result = await api('/api/save?key=' + encodeURIComponent(currentKey), {
+      method: 'POST',
+      body: JSON.stringify(collectData())
+    });
+    if (result.status && currentTicket?.status) {
+      currentTicket.status.status = result.status;
+      $('statusPill').className = 'status-pill ' + result.status;
+      $('statusPill').textContent = statusLabel(result.status);
+    }
+    const t = new Date();
+    setSaveState('Saved ' + t.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }), 'saved');
+    clearBanner();
+    if (result.git_warning) showGitWarning(result.git_warning); else clearGitWarning();
+    saving = false;
+    if (queuedSave) { queuedSave = false; return saveNow(); }
+    api('/api/tickets').then(list => { tickets = list; renderList(); }).catch(() => {});
+    return true;
+  } catch (e) {
+    saving = false;
+    setSaveState('Save failed', 'error');
+    showError(e.message || 'Could not save changes.');
+    return false;
+  }
+}
+
+function confirmDialog({ title, message, okText='Confirm', cancelText='Cancel', danger=false }) {
+  return new Promise(resolve => {
+    $('modalTitle').textContent = title;
+    $('modalMsg').textContent = message;
+    $('modalOk').textContent = okText;
+    $('modalCancel').textContent = cancelText;
+    $('modalOk').className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+    const modal = $('modal');
+    modal.classList.add('show');
+    modal.setAttribute('aria-hidden', 'false');
+
+    const cleanup = (value) => {
+      modal.classList.remove('show');
+      modal.setAttribute('aria-hidden', 'true');
+      $('modalOk').onclick = null;
+      $('modalCancel').onclick = null;
+      modal.onclick = null;
+      document.removeEventListener('keydown', onKey);
+      resolve(value);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') cleanup(false);
+      if (e.key === 'Enter' && document.activeElement !== $('modalCancel')) { e.preventDefault(); cleanup(true); }
+    };
+    $('modalCancel').onclick = () => cleanup(false);
+    $('modalOk').onclick = () => cleanup(true);
+    modal.onclick = (e) => { if (e.target === modal) cleanup(false); };
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => $('modalOk').focus(), 0);
+  });
+}
+
+async function submitTicket() {
+  if (!currentKey || locked) return;
+  const missing = validateForSubmit();
+  if (missing.length) {
+    showError('Cannot submit yet. Missing: ' + missingLabels(missing).join(', ') + '.');
+    let first = null;
+    if (missing[0] === 'spl') first = querySets.map((_,i)=>document.getElementById('f_spl_'+i)).find(el=>el && !el.value.trim());
+    else if (missing[0] === 'expl') first = querySets.map((_,i)=>document.getElementById('f_expl_'+i)).find(el=>el && !el.value.trim());
+    else if (missing[0] === 'evid') first = document.getElementById('f_evid_0');
+    else first = document.getElementById('f_' + missing[0]);
+    if (first) { first.focus(); first.scrollIntoView({ behavior:'smooth', block:'center' }); }
+    return;
+  }
+  const ok = await confirmDialog({
+    title: 'Submit this assignment?',
+    message: 'Submitting locks the report for review. You can reopen it later if changes are needed.',
+    okText: 'Submit'
+  });
+  if (!ok) return;
+  await saveNow();
+  await setStatus('closed');
+}
+
+async function reopenTicket() {
+  if (!currentKey || !locked) return;
+  const ok = await confirmDialog({
+    title: 'Reopen this assignment?',
+    message: 'Reopening makes the report editable again and clears the closed date.',
+    okText: 'Reopen',
+    danger: true
+  });
+  if (!ok) return;
+  await setStatus('draft');
+}
+
+async function setStatus(status) {
+  await flushSave();
+  try {
+    const result = await api('/api/status?key=' + encodeURIComponent(currentKey), {
+      method: 'POST',
+      body: JSON.stringify({ status })
+    });
+    if (result && result.git_warning) showGitWarning(result.git_warning); else clearGitWarning();
+    toast(status === 'closed' ? 'Assignment closed.' : 'Assignment reopened.', 'ok');
+    activeTab = status === 'closed' ? 'closed' : 'draft';
+    setTab(activeTab);
+    await refresh(currentKey);
+    if (result && result.git_warning) showGitWarning(result.git_warning);
+  } catch (e) {
+    showError(e.message || 'Could not update status.');
+  }
+}
+
+$('sidebarToggle').addEventListener('click', () => {
+  const collapsed = document.querySelector('.app').classList.toggle('sidebar-collapsed');
+  const btn = $('sidebarToggle');
+  btn.textContent = collapsed ? '›' : '‹';
+  btn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Minimize sidebar');
+  btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  btn.title = collapsed ? 'Expand sidebar' : 'Minimize sidebar';
+});
+
+$('importBtn').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const result = await api('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: await file.text()
+    });
+    await refresh();
+    setTab('open');
+    await openTicket(result.key);
+    if (result.git_warning) showGitWarning(result.git_warning);
+    toast(result.existed ? 'Assignment already existed; opened it.' : 'Assignment imported.', 'ok');
+  } catch (err) {
+    showError(err.message || 'Import failed.');
+  }
+});
+
+$('search').addEventListener('input', renderList);
+document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
+$('submitBtn').addEventListener('click', submitTicket);
+$('reopenBtn').addEventListener('click', reopenTicket);
+
+async function copyReport() {
+  if (!currentKey) return;
+  try {
+    const r = await api('/api/report?key=' + encodeURIComponent(currentKey));
+    await navigator.clipboard.writeText(r.content || '');
+    toast('Report copied to clipboard.', 'ok');
+  } catch (e) {
+    showError('Could not copy report: ' + (e.message || 'unknown error'));
+  }
+}
+async function downloadReport() {
+  if (!currentKey) return;
+  try {
+    const r = await api('/api/report?key=' + encodeURIComponent(currentKey));
+    const blob = new Blob([r.content || ''], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = r.name || 'report.md';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    showError('Could not download report: ' + (e.message || 'unknown error'));
+  }
+}
+$('copyBtn').addEventListener('click', copyReport);
+$('downloadBtn').addEventListener('click', downloadReport);
+
+async function deleteTicket() {
+  if (!currentKey || !currentTicket) return;
+  const rawMeta = currentTicket.meta || {};
+  const title = (rawMeta.id || rawMeta.ID || 'Assignment') + ' — ' + (rawMeta.title || rawMeta.Title || 'Untitled assignment');
+  const ok = await confirmDialog({
+    title: 'Delete this ticket?',
+    message: `This will permanently delete "${title}" and its local files (report and screenshots). This cannot be undone.`,
+    okText: 'Delete ticket',
+    danger: true
+  });
+  if (!ok) return;
+  try {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const result = await api('/api/delete?key=' + encodeURIComponent(currentKey), { method: 'POST', body: '{}' });
+    toast('Ticket deleted.', 'ok');
+    currentKey = null;
+    currentTicket = null;
+    await refresh();
+    showEmpty();
+    if (result && result.git_warning) showGitWarning(result.git_warning); else clearGitWarning();
+  } catch (e) {
+    showError(e.message || 'Could not delete ticket.');
+  }
+}
+$('deleteBtn').addEventListener('click', deleteTicket);
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    $('search').focus();
+    $('search').select();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'textarea' || tag === 'input') {
+      e.preventDefault();
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      saveNow().then(ok => { if (ok) toast('Saved.', 'ok'); });
+    }
+  }
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if (saveTimer) {
+    flushSave();
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+refresh().then(() => {
+  setTab(tickets.some(t => t.status === 'draft') ? 'draft' : 'open');
+  showEmpty();
+}).catch(e => showError(e.message));
+</script>
+</body>
+</html>
