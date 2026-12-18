@@ -1,0 +1,8 @@
+index=tutorial earliest=0
+| stats count as event_count 
+        min(_time) as earliest_event
+        max(_time) as latest_event
+        by index, sourcetype, source, host
+| convert ctime(earliest_event),
+          ctime(latest_event)
+| sort - event_count
