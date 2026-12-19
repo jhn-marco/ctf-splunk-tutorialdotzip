@@ -59,7 +59,7 @@ Think of a search as a funnel: first narrow by **where the data lives** (index a
 # PART 2: INVESTIGATION REPORT
 
 ## 1. Investigation Objective
-[Describe what you intend to investigate.]
+Isolate all failed password events from www1, www2 and www3 in index tutorial, excluding the mail server and other authentication messages, so later detections start from a correct base search.
 
 ## 2. SPL Query
 ```spl
@@ -67,25 +67,30 @@ index=tutorial sourcetype=secure-2 host IN (www1, www2, www3) "Failed password"
 ```
 
 ## 3. Query Explanation
-[Explain how the query works and why you used each command.]
+-index=tutorial limits the search to the index found in A01.
+-sourcetype=secure-2 limits it to authentication logs, the sourcetype found in A01.
+-host IN (www1, www2, www3) keeps only the three web servers. The mail server (mailsv) is excluded because it is not in the list. I listed the hosts instead of using NOT host=mailsv so a new host would not slip in.
+-"Failed password" matches the message text, so other authentication messages are dropped.
+-Time range: All time.
 
 ## 4. Screenshots / Evidence
-[Insert actual Splunk screenshots and results.]
+![screenshot 01.png](screenshots/01.png)
 
 ## 5. Findings and Conclusion
-[Actual results, what they reveal, unusual activity, outcome.]
+Finding: Selected fields show 3 hosts, 3 sources and 1 sourcetype, which matches the three web servers.
+Conclusion: The base search isolates failed password events from the three web servers. Field names for IP and user need validation before the next assignment.
 
 ## 6. False Positive / False Negative Assessment
 ### False Positives
-[Legitimate activity that could trigger the detection.]
+Not applicable
 
 ### False Negatives
-[Suspicious activity the detection might miss.]
+Not applicable
 
 ### Detection Limitations
-[Blind spots, missing fields, data limits, assumptions.]
+Not applicable
 
 ## 7. Recommendations
-[Actions based on findings.]
+The analyst should confirm the IP and username field names (or lack of them) before building counts, because the raw text varies between "invalid user" and valid-user events.
 
 **End of Investigation Report**
