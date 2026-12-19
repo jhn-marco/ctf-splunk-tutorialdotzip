@@ -72,7 +72,7 @@ Splunk lets you place the start and end of a time window directly in the search 
 [Explain how the query works and why you used each command.]
 
 ## 4. Screenshots / Evidence
-[Insert actual Splunk screenshots and results.]
+![screenshot 01.png](screenshots/01.png)
 
 ## 5. Findings and Conclusion
 [Actual results, what they reveal, unusual activity, outcome.]
