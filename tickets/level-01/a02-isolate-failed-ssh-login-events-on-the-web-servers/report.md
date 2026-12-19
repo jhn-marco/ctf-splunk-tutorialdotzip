@@ -63,7 +63,7 @@ Think of a search as a funnel: first narrow by **where the data lives** (index a
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+index=tutorial sourcetype=secure-2 host IN (www1, www2, www3) "Failed password"
 ```
 
 ## 3. Query Explanation
