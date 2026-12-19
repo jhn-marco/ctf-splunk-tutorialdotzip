@@ -61,7 +61,7 @@ Narrow in this order: where the data lives, what kind of log it is, then what yo
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+index=tutorial sourcetype=access_combined_wcookie status=404
 ```
 
 ## 3. Query Explanation
