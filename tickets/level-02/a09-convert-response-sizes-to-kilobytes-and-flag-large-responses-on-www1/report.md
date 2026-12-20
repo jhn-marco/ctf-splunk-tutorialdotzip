@@ -94,17 +94,17 @@ index=tutorial sourcetype="access_combined_wcookie" host=www1
 
 ## 3. Query Explanation
 --- Query 1 ---
--index=tutorial sourcetype="access_combined_wcookie" host=www1 limits the search to www1 web access events, using field filters.
--eval response_kb=round(bytes/1024, 2) divides bytes by 1024 and rounds to two decimals.
--size_label=if(bytes>3072, "large", "normal") sets large when bytes is greater than 3,072, otherwise normal.
--sort 15 - bytes orders by bytes, largest first, and keeps 15 rows.
--table _time, uri_path, bytes, response_kb, size_label shows the five columns in the required order.
+- `index=tutorial sourcetype="access_combined_wcookie" host=www1` limits the search to `www1` web access events using field filters.
+- `| eval response_kb=round(bytes/1024, 2)` divides `bytes` by 1024 and rounds to two decimals.
+- `size_label=if(bytes>3072, "large", "normal")` sets `large` when `bytes` is greater than 3,072, otherwise `normal`.
+- `| sort 15 - bytes` orders by `bytes`, largest first, and keeps 15 rows.
+- `| table _time, uri_path, bytes, response_kb, size_label` shows the five columns in the required order.
 
 --- Query 2 ---
--The base search is the same. Part B needs its own search because stats removes fields it does not use.
--eval size_label=... recreates the label with the same rule.
--stats count BY size_label counts the events in each label.
--Time range: All time for both.
+- The base search is the same. Part B needs its own search because `stats` removes fields it does not use.
+- `| eval size_label=if(bytes>3072, "large", "normal")` recreates the label with the same rule.
+- `| stats count BY size_label` counts the events in each label.
+- Time range: `All time` for both.
 
 ## 4. Screenshots / Evidence
 --- Query 1 ---
