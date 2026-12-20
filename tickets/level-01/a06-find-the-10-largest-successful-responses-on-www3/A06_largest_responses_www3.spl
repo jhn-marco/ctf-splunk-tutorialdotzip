@@ -1,0 +1,3 @@
+index=tutorial sourcetype="access_combined_wcookie" status=200 host=www3
+| sort 10 - bytes
+| table _time, host, clientip, status, bytes, uri_path

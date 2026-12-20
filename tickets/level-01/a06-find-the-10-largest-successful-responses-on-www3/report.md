@@ -74,7 +74,9 @@ Two ideas are needed: put the results in the order you want, then keep only the 
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+index=tutorial sourcetype="access_combined_wcookie" status=200 host=www3
+| sort 10 - bytes
+| table _time, host, clientip, status, bytes, uri_path
 ```
 
 ## 3. Query Explanation
