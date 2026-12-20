@@ -78,7 +78,9 @@ Duplicates are defined by a field value. Think about which field identifies "one
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+index=tutorial sourcetype="access_combined_wcookie" status=5* uri_query="*action=purchase*"
+| dedup clientip
+| table _time, clientip, host, status, uri_path
 ```
 
 ## 3. Query Explanation
