@@ -73,7 +73,7 @@ Think of each condition as a filter that narrows the results. `OR` is the one th
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+index=tutorial sourcetype="access_combined_wcookie" status=5* (host=www1 OR host=www2) NOT "Googlebot"
 ```
 
 ## 3. Query Explanation
