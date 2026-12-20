@@ -80,7 +80,7 @@ Build it in two steps: first get the base search right (index, sourcetype, field
 [Explain how the query works and why you used each command.]
 
 ## 4. Screenshots / Evidence
-[Insert actual Splunk screenshots and results.]
+![screenshot 01.png](screenshots/01.png)
 
 ## 5. Findings and Conclusion
 [Actual results, what they reveal, unusual activity, outcome.]
