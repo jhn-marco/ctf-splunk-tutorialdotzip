@@ -1,0 +1,2 @@
+index=tutorial sourcetype="access_combined_wcookie" status=5* uri_query="*action=purchase*"
+| table  _time, host, clientip, action, status, bytes
