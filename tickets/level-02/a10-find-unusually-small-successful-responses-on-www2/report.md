@@ -17,15 +17,12 @@
 ## 5. Findings and Conclusion
 [Actual results, what they reveal, unusual activity, outcome.]
 
-## 6. False Positive / False Negative Assessment
-### False Positives
-[Legitimate activity that could trigger the detection.]
+## 6. Verdict
+### Verdict
+False Positive
 
-### False Negatives
-[Suspicious activity the detection might miss.]
-
-### Detection Limitations
-[Blind spots, missing fields, data limits, assumptions.]
+### Explanation
+[Explain why this is a true positive or false positive.]
 
 ## 7. Recommendations
 [Actions based on findings.]
