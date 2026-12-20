@@ -88,32 +88,19 @@ index=tutorial sourcetype="access_combined_wcookie" host=www1
 
 --- Query 2 ---
 index=tutorial sourcetype="access_combined_wcookie" host=www1
-| eval response_kb=round(bytes/1024, 2), size_label=if(bytes>3072, "large", "normal")
-| sort 15 - bytes
-| table _time, uri_path, bytes, response_kb, size_label
-
---- Query 3 ---
-index=tutorial sourcetype="access_combined_wcookie" host=www1
 | eval size_label=if(bytes>3072, "large", "normal")
 | stats count BY size_label
 ```
 
 ## 3. Query Explanation
 --- Query 1 ---
-index=tutorial sourcetype="access_combined_wcookie" host=www1 limits the search to www1 web access events, using field filters.
-eval response_kb=round(bytes/1024, 2) divides bytes by 1024 and rounds to two decimals.
-size_label=if(bytes>3072, "large", "normal") sets large when bytes is greater than 3,072, otherwise normal.
-sort 15 - bytes orders by bytes, largest first, and keeps 15 rows.
-table _time, uri_path, bytes, response_kb, size_label shows the five columns in the required order.
-
---- Query 2 ---
 - `index=tutorial sourcetype="access_combined_wcookie" host=www1` limits the search to `www1` web access events using field filters.
 - `| eval response_kb=round(bytes/1024, 2)` divides `bytes` by 1024 and rounds to two decimals.
 - `size_label=if(bytes>3072, "large", "normal")` sets `large` when `bytes` is greater than 3,072, otherwise `normal`.
 - `| sort 15 - bytes` orders by `bytes`, largest first, and keeps 15 rows.
 - `| table _time, uri_path, bytes, response_kb, size_label` shows the five columns in the required order.
 
---- Query 3 ---
+--- Query 2 ---
 - The base search is the same. Part B needs its own search because `stats` removes fields it does not use.
 - `| eval size_label=if(bytes>3072, "large", "normal")` recreates the label with the same rule.
 - `| stats count BY size_label` counts the events in each label.
@@ -121,12 +108,9 @@ table _time, uri_path, bytes, response_kb, size_label shows the five columns in 
 
 ## 4. Screenshots / Evidence
 --- Query 1 ---
-![screenshot 03.png](screenshots/03.png)
-
---- Query 2 ---
 ![screenshot 01.png](screenshots/01.png)
 
---- Query 3 ---
+--- Query 2 ---
 ![screenshot 02.png](screenshots/02.png)
 
 ## 5. Findings and Conclusion

@@ -373,8 +373,20 @@ textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
 .dropzone strong{color:var(--text-secondary);font-weight:600}
 .thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .thumb{width:148px;border:1px solid var(--border);border-radius:2px;overflow:hidden;background:var(--surface)}
-.thumb-link{display:block;background:#F4F5F7;border-bottom:1px solid var(--border)}
+.thumb-media{position:relative;background:#F4F5F7;border-bottom:1px solid var(--border)}
+.thumb-link{display:block}
 .thumb img{display:block;width:100%;height:92px;object-fit:cover}
+.thumb-x{
+  position:absolute;top:4px;right:4px;
+  width:20px;height:20px;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(0,0,0,.12);border-radius:2px;
+  background:rgba(255,255,255,.92);color:var(--text-muted);
+  font-size:14px;line-height:1;cursor:pointer;
+  box-shadow:0 1px 2px rgba(0,0,0,.08);
+}
+.thumb-x:hover:not(:disabled){background:#fff;color:var(--danger);border-color:#D8A0A0}
+.thumb-x:disabled{opacity:.55;cursor:default}
 .thumb-foot{padding:6px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface)}
 .thumb-name{font-size:10px;color:var(--text-muted);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .thumb-remove{border:0;background:none;padding:0;color:var(--text-muted);font-size:11px}
@@ -833,16 +845,25 @@ function parseQuerySets(data) {
   const expl = (data.expl || '').trim();
   const evid = (data.evid || '').trim();
   // New format: sections marked by "--- Query N ---"
-  const marker = /\n?\s*--- Query \d+ ---\s*\n?/g;
+  const marker = /^\s*--- Query \d+ ---\s*$/m;
   const hasMarkers = marker.test(spl) || marker.test(expl) || marker.test(evid);
   if (hasMarkers) {
-    const splitMarked = (text) => String(text || '').split(/\n?\s*--- Query \d+ ---\s*\n?/).map(s => s.trim());
+    const splitMarked = (text) => {
+      const parts = String(text || '').split(/\n?\s*--- Query \d+ ---\s*\n?/).map(s => s.trim());
+      // Drop the leading empty part produced when content starts with a marker.
+      if (parts.length && !parts[0]) parts.shift();
+      // Drop a trailing empty part (can appear from a trailing marker/newline).
+      while (parts.length > 1 && !parts[parts.length - 1]) parts.pop();
+      return parts;
+    };
     const splParts = splitMarked(spl);
     const explParts = splitMarked(expl);
     const evidParts = splitMarked(evid);
     const n = Math.max(splParts.length, explParts.length, evidParts.length, 1);
     const sets = [];
     for (let i = 0; i < n; i++) sets.push({ spl: splParts[i] || '', expl: explParts[i] || '', evid: evidParts[i] || '' });
+    // Guard: if parsing produced an extra empty leading set, collapse it.
+    if (sets.length > 1 && !sets[0].spl && !sets[0].expl && !sets[0].evid) sets.shift();
     return sets.length ? sets : [{ spl:'', expl:'', evid:'' }];
   }
   return [{ spl: data.spl || '', expl: data.expl || '', evid: data.evid || '' }];
@@ -1147,12 +1168,14 @@ function renderThumbs(index) {
   if (!items.length) { box.innerHTML = '<div class="thumb-empty">No screenshots attached yet.</div>'; return; }
   box.innerHTML = items.map(item => `
     <div class="thumb">
-      <a class="thumb-link" href="/files/${esc(currentKey)}/${esc(item.path)}" target="_blank" rel="noopener" title="Open ${esc(item.name)}">
-        <img src="/files/${esc(currentKey)}/${esc(item.path)}" alt="${esc(item.name)}" loading="lazy">
-      </a>
+      <div class="thumb-media">
+        <a class="thumb-link" href="/files/${esc(currentKey)}/${esc(item.path)}" target="_blank" rel="noopener" title="Open ${esc(item.name)}">
+          <img src="/files/${esc(currentKey)}/${esc(item.path)}" alt="${esc(item.name)}" loading="lazy">
+        </a>
+        <button type="button" class="thumb-x" data-remove-shot="${esc(item.name)}" data-remove-index="${index}" ${locked ? 'disabled' : ''} aria-label="Remove ${esc(item.name)}" title="Remove screenshot">×</button>
+      </div>
       <div class="thumb-foot">
         <span class="thumb-name" title="${esc(item.name)}">${esc(item.name)}</span>
-        <button type="button" class="thumb-remove" data-remove-shot="${esc(item.name)}" data-remove-index="${index}" ${locked ? 'disabled' : ''}>Remove</button>
       </div>
     </div>`).join('');
   box.querySelectorAll('[data-remove-shot]').forEach(btn => btn.addEventListener('click', () => removeScreenshot(btn.dataset.removeShot, Number(btn.dataset.removeIndex))));
