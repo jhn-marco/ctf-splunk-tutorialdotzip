@@ -360,8 +360,17 @@ textarea.textarea.mono{
 }
 textarea.textarea:disabled{background:#F6F7F8;color:var(--text-muted);cursor:not-allowed}
 textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
-.assessment{margin-top:16px;padding-top:16px;border-top:1px dashed var(--border)}
-.assessment-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.verdict-block{margin-top:2px}
+.verdict-buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.verdict-btn{
+  height:30px;padding:0 12px;border:1px solid var(--border);border-radius:3px;
+  background:var(--surface);color:var(--text-secondary);font-size:12px;font-weight:500;
+}
+.verdict-btn:hover:not(:disabled){background:#F3F5F7;border-color:var(--border-strong);color:var(--text)}
+.verdict-btn.active{background:var(--blue-soft);border-color:#9DB9D0;color:#2E648B}
+.verdict-btn.active.fp{background:#FBF2F2;border-color:#D8BABA;color:#8F3E3E}
+.verdict-btn.active.tp{background:var(--success-soft);border-color:#C8D8B8;color:#4F7A31}
+.verdict-btn:disabled{opacity:.6;cursor:default}
 
 .dropzone{
   margin-top:10px;padding:9px 10px;
@@ -569,6 +578,7 @@ textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SHOT_RE = /!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g;
 
 const FIELDS = [
   { key:'obj',  label:'Investigation objective', hint:'State what you are trying to confirm or investigate.', required:true,  placeholder:'Describe the objective, scope, and expected outcome.' },
@@ -576,9 +586,8 @@ const FIELDS = [
   { key:'expl', label:'Query explanation', hint:'Explain how this query works and why it answers the objective.', required:true, placeholder:'Explain the logic, key fields, and commands used.', querySet:true },
   { key:'evid', label:'Screenshots / evidence', hint:'Attach screenshots or paste images for this query. At least one screenshot is required before submission.', required:true, placeholder:'Add notes about the evidence, and paste or upload screenshots.', evidence:true, querySet:true },
   { key:'find', label:'Findings and conclusion', hint:'Summarize the results and the conclusion.', required:true, placeholder:'Document the actual results, notable activity, and outcome.' },
-  { key:'fp',   label:'False positives', hint:'Legitimate activity that could appear suspicious.', required:false, placeholder:'Describe likely false positives, or mark as not applicable.', group:'assessment' },
-  { key:'fn',   label:'False negatives', hint:'Suspicious activity this query may miss.', required:false, placeholder:'Describe likely false negatives, or mark as not applicable.', group:'assessment' },
-  { key:'lim',  label:'Detection limitations', hint:'Blind spots, data gaps, or assumptions.', required:false, placeholder:'Describe limitations, or mark as not applicable.', group:'assessment' },
+  { key:'verdict', label:'Verdict', hint:'Mark the result as a true positive or false positive.', required:false, placeholder:'' },
+  { key:'vexp',  label:'Explanation', hint:'Explain why it is a true positive or false positive.', required:false, placeholder:'Explain the reasoning for the verdict.' },
   { key:'rec',  label:'Recommendations', hint:'Practical next steps based on the findings.', required:true, placeholder:'List concrete follow-up actions or monitoring recommendations.' }
 ];
 
@@ -614,6 +623,13 @@ let locked = false;
 let saveTimer = null;
 let saving = false;
 let queuedSave = false;
+let uploadChain = Promise.resolve();
+let cleanupTimer = null;
+let lastShotNames = new Set();
+
+function snapshotShotNames() {
+  lastShotNames = new Set(allScreenshotNames());
+}
 
 function toast(msg, kind='info') {
   const el = $('toast');
@@ -894,6 +910,14 @@ function collectData() {
   return out;
 }
 function hasScreenshot(text) { return /!\[[^\]]*\]\(screenshots\/[0-9]+\.[a-z]+\)/.test(text || ''); }
+function shotNames(text) {
+  return [...String(text || '').matchAll(SHOT_RE)].map(m => m[2]);
+}
+function allScreenshotNames() {
+  const names = new Set();
+  querySets.forEach((_, i) => shotNames(fieldValue('evid_' + i)).forEach(n => names.add(n)));
+  return names;
+}
 function anyScreenshot() { return querySets.some((_, i) => hasScreenshot(fieldValue('evid_' + i))); }
 function allQueriesFilled() { return querySets.length > 0 && querySets.every((_, i) => fieldValue('spl_' + i).trim()); }
 function allExplanationsFilled() { return querySets.length > 0 && querySets.every((_, i) => fieldValue('expl_' + i).trim()); }
@@ -972,10 +996,12 @@ function reportField(field, value) {
 }
 function renderReport(data) {
   querySets = parseQuerySets(data);
-  const assessment = FIELDS.filter(f => f.group === 'assessment');
   const objField = FIELDS.find(f => f.key === 'obj');
   const findField = FIELDS.find(f => f.key === 'find');
+  const verdictField = FIELDS.find(f => f.key === 'verdict');
+  const vexpField = FIELDS.find(f => f.key === 'vexp');
   const recField = FIELDS.find(f => f.key === 'rec');
+  const verdict = String(data.verdict || '').trim();
 
   let html = '';
   // Objective
@@ -993,18 +1019,23 @@ function renderReport(data) {
     <div id="querySetsWrap">${renderQuerySets()}</div>
   </div>`;
 
-  // Findings, assessment, recommendations
+  // Findings, verdict, recommendations
   html += `<div class="report-section" id="sec-find">${reportField(findField, data.find || '')}</div>`;
   html += `
-    <div class="report-section" id="sec-assessment">
-      <div class="assessment-top">
+    <div class="report-section" id="sec-verdict">
+      <div class="verdict-block">
         <div>
-          <h3 class="section-title">False positive / false negative assessment <span class="opt">(recommended)</span></h3>
-          <p class="section-hint">Document what the detection might miss or misinterpret. Use "Not applicable" only when justified.</p>
+          <h3 class="section-title">Verdict <span class="opt">(optional)</span></h3>
+          <p class="section-hint">Mark whether this result is a true positive or false positive, then explain why.</p>
         </div>
-        <button type="button" class="btn btn-sm" id="markNaBtn" ${locked ? 'disabled' : ''}>Mark N/A</button>
+        <input type="hidden" id="f_verdict" value="${esc(verdict)}">
+        <div class="verdict-buttons" role="group" aria-label="Verdict">
+          <button type="button" class="verdict-btn tp ${verdict === 'True Positive' ? 'active' : ''}" data-verdict="True Positive" ${locked ? 'disabled' : ''}>True positive</button>
+          <button type="button" class="verdict-btn fp ${verdict === 'False Positive' ? 'active' : ''}" data-verdict="False Positive" ${locked ? 'disabled' : ''}>False positive</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="clearVerdictBtn" ${locked || !verdict ? 'disabled' : ''}>Clear</button>
+        </div>
+        <div style="margin-top:14px">${reportField(vexpField, data.vexp || '')}</div>
       </div>
-      <div>${assessment.map(f => reportField(f, data[f.key] || '')).join('')}</div>
     </div>`;
   html += `<div class="report-section" id="sec-rec">${reportField(recField, data.rec || '')}</div>`;
 
@@ -1065,19 +1096,38 @@ function bindReportFields(data) {
     const el = document.getElementById('f_' + field.key);
     if (!el) return;
     el.value = data[field.key] || '';
-    el.disabled = locked;
+    if (el.tagName !== 'INPUT') el.disabled = locked;
+    if (field.key === 'verdict') return;
     el.addEventListener('input', () => {
       if (el.classList.contains('missing')) validateForSubmit();
       scheduleSave();
       updateProgress();
     });
   });
-  const markNaBtn = $('markNaBtn');
-  if (markNaBtn) markNaBtn.onclick = () => {
-    if (locked) return;
-    ['fp','fn','lim'].forEach(k => { const el = $('f_' + k); if (el && !el.value.trim()) el.value = 'Not applicable'; });
-    scheduleSave(); updateProgress(); toast('Empty assessment fields marked as not applicable.');
-  };
+
+  const verdictInput = $('f_verdict');
+  const verdictBtns = [...document.querySelectorAll('[data-verdict]')];
+  const clearVerdictBtn = $('clearVerdictBtn');
+  function syncVerdictButtons() {
+    const v = verdictInput ? verdictInput.value : '';
+    verdictBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.verdict === v));
+    if (clearVerdictBtn) clearVerdictBtn.disabled = locked || !v;
+  }
+  verdictBtns.forEach(btn => btn.addEventListener('click', () => {
+    if (locked || !verdictInput) return;
+    verdictInput.value = btn.dataset.verdict || '';
+    syncVerdictButtons();
+    scheduleSave();
+    updateProgress();
+  }));
+  if (clearVerdictBtn) clearVerdictBtn.addEventListener('click', () => {
+    if (locked || !verdictInput) return;
+    verdictInput.value = '';
+    syncVerdictButtons();
+    scheduleSave();
+    updateProgress();
+  });
+  syncVerdictButtons();
 }
 let pendingPickIndex = 0;
 
@@ -1107,6 +1157,7 @@ function bindQuerySetControls() {
       el.disabled = locked;
       el.addEventListener('input', () => {
         if (el.classList.contains('missing')) validateForSubmit();
+        if (el === evid) scheduleScreenshotCleanup();
         scheduleSave();
         updateProgress();
       });
@@ -1134,7 +1185,7 @@ function bindQuerySetControls() {
       if (querySets.length <= 1) return;
       const ok = await confirmDialog({
         title: 'Remove this query set?',
-        message: `Query set ${idx + 1} and its text will be removed from the report. Screenshot files already uploaded will remain in the ticket folder unless removed manually.`,
+        message: `Query set ${idx + 1} and its text will be removed. Any screenshots referenced only by this query set will be deleted from the ticket folder.`,
         okText: 'Remove query set',
         danger: true
       });
@@ -1146,6 +1197,7 @@ function bindQuerySetControls() {
       renderAllThumbs();
       updateProgress();
       scheduleSave();
+      cleanupRemovedScreenshots();
     };
   });
 
@@ -1154,7 +1206,7 @@ function bindQuerySetControls() {
     const files = [...(e.target.files || [])];
     e.target.value = '';
     const idx = pendingPickIndex ?? 0;
-    for (const file of files) await uploadScreenshot(file, idx);
+    for (const file of files) await queueUploadScreenshot(file, idx);
   };
 }
 
@@ -1185,14 +1237,42 @@ async function onPasteEvidence(e, index) {
   const items = [...(e.clipboardData?.items || [])].filter(item => item.type.startsWith('image/'));
   if (!items.length) return;
   e.preventDefault();
-  for (const item of items) { const file = item.getAsFile(); if (file) await uploadScreenshot(file, index); }
+  for (const item of items) {
+    const file = item.getAsFile();
+    if (file) await queueUploadScreenshot(file, index);
+  }
 }
 async function onDropEvidence(e, index) {
   if (locked) return;
   e.preventDefault();
   $('dropZone_' + index)?.classList.remove('drag');
   const files = [...(e.dataTransfer?.files || [])].filter(file => file.type.startsWith('image/'));
-  for (const file of files) await uploadScreenshot(file, index);
+  for (const file of files) await queueUploadScreenshot(file, index);
+}
+function queueUploadScreenshot(file, index) {
+  uploadChain = uploadChain.then(() => uploadScreenshot(file, index), () => uploadScreenshot(file, index));
+  return uploadChain;
+}
+function insertScreenshotRef(index, name) {
+  const el = $('f_evid_' + index);
+  if (!el) return false;
+  const ref = `screenshots/${name}`;
+  if (el.value.includes(`](${ref})`)) {
+    renderThumbs(index);
+    return false;
+  }
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const before = el.value.slice(0, start);
+  const after = el.value.slice(end);
+  const prefix = before && !before.endsWith('\n') ? '\n' : '';
+  const suffix = after && !after.startsWith('\n') ? '\n' : '';
+  const snippet = `${prefix}![screenshot ${name}](${ref})${suffix}`;
+  el.value = before + snippet + after;
+  const pos = (before + snippet).length;
+  el.focus(); el.setSelectionRange(pos, pos);
+  renderThumbs(index);
+  return true;
 }
 async function uploadScreenshot(file, index) {
   if (locked || !currentKey) return;
@@ -1201,33 +1281,72 @@ async function uploadScreenshot(file, index) {
     const result = await api('/api/screenshot?key=' + encodeURIComponent(currentKey), {
       method:'POST', headers:{ 'Content-Type': file.type || 'application/octet-stream' }, body:file
     });
-    const el = $('f_evid_' + index);
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? el.value.length;
-    const before = el.value.slice(0, start);
-    const after = el.value.slice(end);
-    const prefix = before && !before.endsWith('\n') ? '\n' : '';
-    const suffix = after && !after.startsWith('\n') ? '\n' : '';
-    const snippet = `${prefix}![screenshot ${result.name}](screenshots/${result.name})${suffix}`;
-    el.value = before + snippet + after;
-    const pos = (before + snippet).length;
-    el.focus(); el.setSelectionRange(pos, pos);
-    renderThumbs(index); markMissing(validateForSubmit()); scheduleSave(); updateProgress();
+    const changed = insertScreenshotRef(index, result.name);
+    if (changed) {
+      markMissing(validateForSubmit());
+      scheduleSave();
+      updateProgress();
+      snapshotShotNames();
+    } else {
+      setSaveState('Saved', 'saved');
+    }
   } catch (e) {
     setSaveState('Upload failed', 'error');
     showError(e.message || 'Upload failed.');
   }
 }
+async function deleteScreenshotFile(name) {
+  if (!currentKey || !imgReName(name)) return false;
+  await api('/api/screenshot-delete?key=' + encodeURIComponent(currentKey), { method:'POST', body: JSON.stringify({ name }) });
+  return true;
+}
+function imgReName(name) { return /^[0-9]{2,}\.(png|jpg|gif|webp)$/.test(String(name || '')); }
+async function cleanupRemovedScreenshots() {
+  if (locked || !currentKey) return;
+  const current = allScreenshotNames();
+  const removed = [...lastShotNames].filter(name => !current.has(name));
+  if (!removed.length) {
+    snapshotShotNames();
+    return;
+  }
+  const failed = [];
+  for (const name of removed) {
+    try {
+      await deleteScreenshotFile(name);
+    } catch (e) {
+      failed.push(name);
+    }
+  }
+  snapshotShotNames();
+  if (failed.length) {
+    showError('Some removed screenshots could not be deleted from disk: ' + failed.join(', '));
+  }
+}
+function scheduleScreenshotCleanup() {
+  clearTimeout(cleanupTimer);
+  cleanupTimer = setTimeout(() => { cleanupRemovedScreenshots(); }, 400);
+}
 async function removeScreenshot(name, index) {
   if (locked || !currentKey) return;
-  const ok = await confirmDialog({ title:'Remove screenshot?', message:`This removes the reference from this query set and deletes ${name} from the ticket folder.`, okText:'Remove screenshot', danger:true });
+  const ok = await confirmDialog({ title:'Remove screenshot?', message:`This removes the reference from this query set and deletes ${name} from the ticket folder if it is no longer used.`, okText:'Remove screenshot', danger:true });
   if (!ok) return;
   try {
-    await api('/api/screenshot-delete?key=' + encodeURIComponent(currentKey), { method:'POST', body: JSON.stringify({ name }) });
     const el = $('f_evid_' + index);
     const kept = el.value.split('\n').filter(line => !line.includes(`](screenshots/${name})`));
     el.value = kept.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + (kept.some(l => l.trim()) ? '\n' : '');
-    renderThumbs(index); markMissing(validateForSubmit()); scheduleSave(); updateProgress(); toast('Screenshot removed.', 'ok');
+    renderThumbs(index);
+    markMissing(validateForSubmit());
+    scheduleSave();
+    updateProgress();
+    const stillUsed = allScreenshotNames().has(name);
+    if (!stillUsed) {
+      await deleteScreenshotFile(name);
+      snapshotShotNames();
+      toast('Screenshot removed.', 'ok');
+    } else {
+      snapshotShotNames();
+      toast('Screenshot reference removed.', 'ok');
+    }
   } catch (e) { showError(e.message || 'Could not remove screenshot.'); }
 }
 async function openTicket(key) {
@@ -1268,6 +1387,7 @@ async function openTicket(key) {
   $('assignmentDoc').innerHTML = md(ticket.part1 || '');
   renderReport(ticket.data || {});
   clearGitWarning();
+  snapshotShotNames();
 
   $('submitBtn').style.display = locked ? 'none' : 'inline-flex';
   $('reopenBtn').style.display = locked ? 'inline-flex' : 'none';

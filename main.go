@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -40,9 +41,8 @@ var secs = []sec{
 	{"expl", "## 3. Query Explanation", "[Explain how the query works and why you used each command.]"},
 	{"evid", "## 4. Screenshots / Evidence", "[Insert actual Splunk screenshots and results.]"},
 	{"find", "## 5. Findings and Conclusion", "[Actual results, what they reveal, unusual activity, outcome.]"},
-	{"fp", "### False Positives", "[Legitimate activity that could trigger the detection.]"},
-	{"fn", "### False Negatives", "[Suspicious activity the detection might miss.]"},
-	{"lim", "### Detection Limitations", "[Blind spots, missing fields, data limits, assumptions.]"},
+	{"verdict", "### Verdict", "[True Positive / False Positive]"},
+	{"vexp", "### Explanation", "[Explain why this is a true positive or false positive.]"},
 	{"rec", "## 7. Recommendations", "[Actions based on findings.]"},
 }
 
@@ -52,6 +52,7 @@ var (
 	rowRe   = regexp.MustCompile("^\\|\\s*(.+?)\\s*\\|\\s*(.+?)\\s*\\|\\s*$")
 	slugRe  = regexp.MustCompile(`[^a-z0-9]+`)
 	imgRe   = regexp.MustCompile(`^[0-9]{2,}\.(png|jpg|gif|webp)$`)
+	shotRef = regexp.MustCompile(`!\[[^\]]*\]\(screenshots/([0-9]{2,}\.(?:png|jpg|gif|webp))\)`)
 )
 
 type meta struct{ ID, Title, Level, Category, Query string }
@@ -96,6 +97,59 @@ func splitReport(raw string) (string, string) {
 	}
 	p1 := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(raw[:loc[0]]), "-"))
 	return p1, raw[loc[0]:]
+}
+
+func readText(path string) (string, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
+func reportPath(dir string) string     { return filepath.Join(dir, "report.md") }
+func assignmentPath(dir string) string { return filepath.Join(dir, "assignment.md") }
+
+// loadParts returns assignment (part 1) and report (part 2) content.
+// Supports legacy combined report.md files that contain both parts.
+func loadParts(dir string) (p1, p2 string, ok bool) {
+	reportRaw, hasReport := readText(reportPath(dir))
+	assignRaw, hasAssign := readText(assignmentPath(dir))
+
+	switch {
+	case hasAssign:
+		p1 = strings.TrimSpace(assignRaw)
+		if hasReport {
+			// New format: report.md is part 2 only (or may be legacy combined; tolerate).
+			if _, rp2 := splitReport(reportRaw); part2Re.MatchString(reportRaw) {
+				p2 = rp2
+			} else {
+				p2 = reportRaw
+			}
+		}
+		return p1, p2, true
+	case hasReport:
+		// Legacy combined format, or a report-only/assignment-only file.
+		p1, p2 = splitReport(reportRaw)
+		if part2Re.MatchString(reportRaw) {
+			return p1, p2, true
+		}
+		// No PART 2 marker: could be assignment-only or report-only. Heuristic: treat as assignment.
+		if strings.TrimSpace(p2) == "" {
+			p2 = ""
+		}
+		return p1, p2, true
+	default:
+		return "", "", false
+	}
+}
+
+func loadReportData(dir string) (map[string]string, bool) {
+	_, p2, ok := loadParts(dir)
+	if !ok {
+		return nil, false
+	}
+	return parse(p2), true
 }
 
 func parse(p2 string) map[string]string {
@@ -149,8 +203,8 @@ func render(d map[string]string) string {
 	var b strings.Builder
 	b.WriteString("# PART 2: INVESTIGATION REPORT\n\n")
 	for _, s := range secs {
-		if s.k == "fp" {
-			b.WriteString("## 6. False Positive / False Negative Assessment\n")
+		if s.k == "verdict" {
+			b.WriteString("## 6. Verdict\n")
 		}
 		b.WriteString(s.h + "\n")
 		v := strings.TrimSpace(d[s.k])
@@ -189,6 +243,46 @@ func hasRealContent(d map[string]string) bool {
 	return false
 }
 
+func referencedScreenshots(d map[string]string) map[string]bool {
+	refs := map[string]bool{}
+	for _, v := range d {
+		for _, m := range shotRef.FindAllStringSubmatch(v, -1) {
+			if len(m) > 1 && imgRe.MatchString(m[1]) {
+				refs[m[1]] = true
+			}
+		}
+	}
+	return refs
+}
+
+func cleanupOrphanScreenshots(dir string, d map[string]string) {
+	sd := filepath.Join(dir, "screenshots")
+	entries, err := os.ReadDir(sd)
+	if err != nil {
+		return
+	}
+	refs := referencedScreenshots(d)
+	now := time.Now()
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !imgRe.MatchString(name) || refs[name] {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		// Grace window: avoid deleting a just-uploaded file before its reference is saved.
+		if now.Sub(info.ModTime()) < 10*time.Second {
+			continue
+		}
+		_ = os.Remove(filepath.Join(sd, name))
+	}
+}
+
 func normalizeStatus(st status, dir string) status {
 	switch st.Status {
 	case "submitted", "reviewed":
@@ -197,22 +291,14 @@ func normalizeStatus(st status, dir string) status {
 		// already new model
 	case "open", "":
 		st.Status = "open"
-		raw, err := os.ReadFile(filepath.Join(dir, "report.md"))
-		if err == nil {
-			_, p2 := splitReport(string(raw))
-			if hasRealContent(parse(p2)) {
-				st.Status = "draft"
-			}
+		if d, ok := loadReportData(dir); ok && hasRealContent(d) {
+			st.Status = "draft"
 		}
 	default:
 		// unknown legacy value: treat as open and migrate by content
 		st.Status = "open"
-		raw, err := os.ReadFile(filepath.Join(dir, "report.md"))
-		if err == nil {
-			_, p2 := splitReport(string(raw))
-			if hasRealContent(parse(p2)) {
-				st.Status = "draft"
-			}
+		if d, ok := loadReportData(dir); ok && hasRealContent(d) {
+			st.Status = "draft"
 		}
 	}
 	return st
@@ -385,10 +471,8 @@ func gitPushAfterCommitLocked() string {
 }
 
 func ticketCommitID(dir, key string) string {
-	// Prefer the ID from report metadata; fall back to key.
-	raw, err := os.ReadFile(filepath.Join(dir, "report.md"))
-	if err == nil {
-		p1, _ := splitReport(string(raw))
+	// Prefer the ID from assignment/report metadata; fall back to key.
+	if p1, _, ok := loadParts(dir); ok {
 		if m := parseMeta(p1); strings.TrimSpace(m.ID) != "" {
 			return sanitizeCommitID(m.ID)
 		}
@@ -413,12 +497,10 @@ func load(key string) (dir, p1 string, d map[string]string, ok bool) {
 	if !ok {
 		return
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "report.md"))
-	if err != nil {
+	p1, p2, found := loadParts(dir)
+	if !found {
 		return dir, "", nil, false
 	}
-	var p2 string
-	p1, p2 = splitReport(string(raw))
 	return dir, p1, parse(p2), true
 }
 
@@ -427,24 +509,41 @@ func api(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/tickets":
 		out := []map[string]string{}
-		files, _ := filepath.Glob(filepath.Join(ticketsDir, "level-0?", "*", "report.md"))
-		sort.Strings(files)
-		for _, f := range files {
-			dir := filepath.Dir(f)
-			raw, _ := os.ReadFile(f)
-			p1, _ := splitReport(string(raw))
-			m := parseMeta(p1)
-			st := readStatus(dir)
-			updated := ""
-			if info, err := os.Stat(f); err == nil {
-				updated = info.ModTime().Format("2006-01-02 15:04")
+		seen := map[string]bool{}
+		for _, pat := range []string{"level-0?/*/report.md", "level-0?/*/assignment.md"} {
+			files, _ := filepath.Glob(filepath.Join(ticketsDir, filepath.FromSlash(pat)))
+			sort.Strings(files)
+			for _, f := range files {
+				dir := filepath.Dir(f)
+				key := filepath.ToSlash(strings.TrimPrefix(dir, ticketsDir+string(filepath.Separator)))
+				if !keyRe.MatchString(key) || seen[key] {
+					continue
+				}
+				seen[key] = true
+				p1, _, ok := loadParts(dir)
+				if !ok {
+					continue
+				}
+				m := parseMeta(p1)
+				st := readStatus(dir)
+				updated := ""
+				// Prefer report mtime, fall back to assignment.
+				for _, name := range []string{"report.md", "assignment.md"} {
+					if info, err := os.Stat(filepath.Join(dir, name)); err == nil {
+						updated = info.ModTime().Format("2006-01-02 15:04")
+						if name == "report.md" {
+							break
+						}
+					}
+				}
+				out = append(out, map[string]string{"key": key, "id": m.ID, "title": m.Title, "level": m.Level, "category": m.Category, "status": st.Status, "submitted": st.Submitted, "updated": updated})
 			}
-			out = append(out, map[string]string{"key": filepath.ToSlash(strings.TrimPrefix(dir, ticketsDir+string(filepath.Separator))), "id": m.ID, "title": m.Title, "level": m.Level, "category": m.Category, "status": st.Status, "submitted": st.Submitted, "updated": updated})
 		}
+		sort.Slice(out, func(i, j int) bool { return out[i]["key"] < out[j]["key"] })
 		js(w, out, 200)
 	case "/api/import":
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		p1, _ := splitReport(string(b))
+		p1, p2 := splitReport(string(b))
 		m := parseMeta(p1)
 		ld, ok := levelDir(m.Level)
 		if m.ID == "" || m.Title == "" || !ok {
@@ -453,12 +552,24 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		k := ld + "/" + slug(m.ID+" "+m.Title)
 		dir, _ := dirOf(k)
+		if _, err := os.Stat(filepath.Join(dir, "assignment.md")); err == nil {
+			js(w, map[string]any{"key": k, "existed": true}, 200)
+			return
+		}
 		if _, err := os.Stat(filepath.Join(dir, "report.md")); err == nil {
 			js(w, map[string]any{"key": k, "existed": true}, 200)
 			return
 		}
 		os.MkdirAll(filepath.Join(dir, "screenshots"), 0o755)
-		os.WriteFile(filepath.Join(dir, "report.md"), []byte(p1+"\n\n---\n\n"+render(nil)), 0o644)
+		if err := os.WriteFile(filepath.Join(dir, "assignment.md"), []byte(strings.TrimSpace(p1)+"\n"), 0o644); err != nil {
+			fail(w, 500, "could not write assignment")
+			return
+		}
+		reportContent := render(parse(p2)) // uses imported part 2 when present, else template
+		if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(reportContent), 0o644); err != nil {
+			fail(w, 500, "could not write report")
+			return
+		}
 		writeStatus(dir, status{Status: "open"})
 		resp := map[string]any{"key": k, "existed": false}
 		if warn := gitCommitTicket(dir, sanitizeCommitID(m.ID)+": imported"); warn != "" {
@@ -488,10 +599,19 @@ func api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "bad json")
 			return
 		}
-		os.WriteFile(filepath.Join(dir, "report.md"), []byte(p1+"\n\n---\n\n"+render(d)), 0o644)
+		// Save report only; assignment is immutable after import.
+		if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(render(d)), 0o644); err != nil {
+			fail(w, 500, "could not save report")
+			return
+		}
+		// Opportunistically migrate legacy combined file to split files.
+		if _, err := os.Stat(filepath.Join(dir, "assignment.md")); err != nil {
+			_ = os.WriteFile(filepath.Join(dir, "assignment.md"), []byte(strings.TrimSpace(p1)+"\n"), 0o644)
+		}
 		if v := strings.TrimSpace(d["spl"]); v != "" {
 			os.WriteFile(filepath.Join(dir, queryFile(parseMeta(p1))), []byte(v+"\n"), 0o644)
 		}
+		cleanupOrphanScreenshots(dir, d)
 		startedDraft := false
 		if st.Status == "open" && hasRealContent(d) {
 			st.Status = "draft"
@@ -556,6 +676,22 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		sd := filepath.Join(dir, "screenshots")
 		os.MkdirAll(sd, 0o755)
+		// Dedupe: if identical bytes already exist, reuse the existing file.
+		entries, _ := os.ReadDir(sd)
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if !e.IsDir() && imgRe.MatchString(e.Name()) {
+				names = append(names, e.Name())
+			}
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			existing, err := os.ReadFile(filepath.Join(sd, name))
+			if err == nil && bytes.Equal(existing, data) {
+				js(w, map[string]string{"name": name, "deduped": "true"}, 200)
+				return
+			}
+		}
 		n := 1
 		for {
 			if m, _ := filepath.Glob(filepath.Join(sd, fmt.Sprintf("%02d.*", n))); len(m) == 0 {
@@ -564,7 +700,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 			n++
 		}
 		name := fmt.Sprintf("%02d.%s", n, ext)
-		os.WriteFile(filepath.Join(sd, name), data, 0o644)
+		if err := os.WriteFile(filepath.Join(sd, name), data, 0o644); err != nil {
+			fail(w, 500, "could not save screenshot")
+			return
+		}
 		js(w, map[string]string{"name": name}, 200)
 	case "/api/screenshot-delete":
 		dir, _, _, ok := load(key)
@@ -589,18 +728,19 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, map[string]bool{"ok": true}, 200)
 	case "/api/report":
-		dir, p1, _, ok := load(key)
+		_, p1, d, ok := load(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
 			return
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, "report.md"))
-		if err != nil {
-			fail(w, 404, "report not found")
-			return
-		}
 		m := parseMeta(p1)
-		js(w, map[string]string{"name": slug(m.ID+" "+m.Title) + ".md", "content": string(raw)}, 200)
+		// Export a combined document for submission convenience.
+		part2 := strings.TrimSpace(render(d))
+		content := part2 + "\n"
+		if strings.TrimSpace(p1) != "" {
+			content = strings.TrimSpace(p1) + "\n\n---\n\n" + part2 + "\n"
+		}
+		js(w, map[string]string{"name": slug(m.ID+" "+m.Title) + ".md", "content": content}, 200)
 	case "/api/delete":
 		dir, _, _, ok := load(key)
 		if !ok {
