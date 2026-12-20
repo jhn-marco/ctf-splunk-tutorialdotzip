@@ -79,7 +79,7 @@ You are no longer asking "which events?" but "how many events in each group?". S
 [Explain how the query works and why you used each command.]
 
 ## 4. Screenshots / Evidence
-[Insert actual Splunk screenshots and results.]
+![screenshot 01.png](screenshots/01.png)
 
 ## 5. Findings and Conclusion
 [Actual results, what they reveal, unusual activity, outcome.]
