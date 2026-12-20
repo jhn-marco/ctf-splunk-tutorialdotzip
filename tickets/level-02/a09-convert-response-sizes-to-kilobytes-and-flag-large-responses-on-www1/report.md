@@ -80,7 +80,10 @@ Calculated fields are created with a command that evaluates an expression and st
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+index=tutorial sourcetype="access_combined_wcookie" host=www1
+| eval response_kb=round(bytes/1024, 2), size_label=if(bytes>3072, "large", "normal")
+| sort 15 - bytes
+| table _time, uri_path, bytes, response_kb, size_label
 ```
 
 ## 3. Query Explanation
