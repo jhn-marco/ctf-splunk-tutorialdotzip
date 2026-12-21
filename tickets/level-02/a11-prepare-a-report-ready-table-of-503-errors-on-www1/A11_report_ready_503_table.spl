@@ -1,0 +1,5 @@
+index=tutorial sourcetype="access_combined_wcookie" host=www1 status=503 
+| eval Time = strftime(_time, "%Y-%m-%d %H:%M:%S")
+| rename  host as "Server", clientip as "Client IP", uri_path as "Page", bytes as "Bytes Sent"
+| sort 20 - Time
+| table "Time", Server, "Client IP", "Page", "Bytes Sent"
