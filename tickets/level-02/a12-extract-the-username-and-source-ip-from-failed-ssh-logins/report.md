@@ -5,7 +5,9 @@
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+| rex "Failed password for (?:invalid user )?(?<ssh_user>\S+) from (?<ssh_src_ip>\d{1,3}(?:\.\d{1,3}){3})"
+| head 10
+| table _time, host, ssh_user, ssh_src_ip
 ```
 
 ## 3. Query Explanation
