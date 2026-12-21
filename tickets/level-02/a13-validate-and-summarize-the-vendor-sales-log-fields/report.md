@@ -5,14 +5,23 @@
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+--- Query 1 ---
+
+
+--- Query 2 ---
 ```
 
 ## 3. Query Explanation
-[Explain how the query works and why you used each command.]
+--- Query 1 ---
+
+
+--- Query 2 ---
 
 ## 4. Screenshots / Evidence
-[Insert actual Splunk screenshots and results.]
+--- Query 1 ---
+
+
+--- Query 2 ---
 
 ## 5. Findings and Conclusion
 [Actual results, what they reveal, unusual activity, outcome.]
