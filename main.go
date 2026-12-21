@@ -734,13 +734,22 @@ func api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m := parseMeta(p1)
-		// Export a combined document for submission convenience.
+		kind := strings.TrimSpace(r.URL.Query().Get("kind"))
 		part2 := strings.TrimSpace(render(d))
-		content := part2 + "\n"
-		if strings.TrimSpace(p1) != "" {
-			content = strings.TrimSpace(p1) + "\n\n---\n\n" + part2 + "\n"
+		base := slug(m.ID + " " + m.Title)
+		var name, content string
+		switch kind {
+		case "report":
+			name = base + "-report.md"
+			content = part2 + "\n"
+		default: // "ticket" (full assignment + report), default for backward compatibility
+			name = base + ".md"
+			content = part2 + "\n"
+			if strings.TrimSpace(p1) != "" {
+				content = strings.TrimSpace(p1) + "\n\n---\n\n" + part2 + "\n"
+			}
 		}
-		js(w, map[string]string{"name": slug(m.ID+" "+m.Title) + ".md", "content": content}, 200)
+		js(w, map[string]string{"name": name, "content": content}, 200)
 	case "/api/delete":
 		dir, _, _, ok := load(key)
 		if !ok {
