@@ -6,8 +6,8 @@ Extract the username and source IP from failed password events on www1, www2 and
 ## 2. SPL Query
 ```spl
 --- Query 1 ---
-index=tutorial host="www*" sourcetype="secure-2" "failed password*"
-| rex "Failed password for (?:invalid user )?(?<ssh_user>\S+) from (?<ssh_src_ip>\d{1,3}(?:\.\d{1,3}){3})"
+index=tutorial sourcetype=secure-2 host IN (www1, www2, www3) "Failed password"
+| rex "(?i)failed password for (?:invalid user )?(?<ssh_user>\S+) from (?<ssh_src_ip>\d{1,3}(?:\.\d{1,3}){3})"
 | head 10
 | table _time, host, ssh_user, ssh_src_ip
 
@@ -17,8 +17,8 @@ index=tutorial sourcetype=secure-2 host IN (www1, www2, www3) "Failed password"
 | where isnull(ssh_user) OR isnull(ssh_src_ip)
 
 --- Query 3 ---
-index=tutorial host="www*" sourcetype="secure-2" "failed password*"
-| rex "Failed password for (?:invalid user )?(?<ssh_user>\S+) from (?<ssh_src_ip>\d{1,3}(?:\.\d{1,3}){3})"
+index=tutorial sourcetype=secure-2 host IN (www1, www2, www3) "Failed password"
+| rex "(?i)failed password for (?:invalid user )?(?<ssh_user>\S+) from (?<ssh_src_ip>\d{1,3}(?:\.\d{1,3}){3})"
 | stats count BY ssh_src_ip
 | sort - count
 | head 10
