@@ -1,0 +1,14 @@
+--- Query 1 ---
+index=tutorial sourcetype="access_combined_wcookie" host=www2 status=200
+| eval kb=bytes/1024
+| where kb<1
+
+--- Query 2 ---
+index=tutorial sourcetype="access_combined_wcookie" host=www2 status=200
+| eval kb=bytes/1024
+| where kb<1
+| stats count BY uri_path
+| sort - count
+
+--- Query 3 ---
+index=tutorial sourcetype="access_combined_wcookie" host=www2 status=200 bytes<1024
