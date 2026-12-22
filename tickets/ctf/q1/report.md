@@ -1,22 +1,21 @@
 # PART 2: INVESTIGATION REPORT
 
 ## 1. Investigation Objective
-Splunk
+[Describe what you intend to investigate.]
 
 ## 2. SPL Query
 ```spl
-Splunk
+# Paste your final SPL query here
 ```
 
 ## 3. Query Explanation
-Splunk
+[Explain how the query works and why you used each command.]
 
 ## 4. Screenshots / Evidence
-Splunk
-![screenshot 01.png](screenshots/01.png)
+[Insert actual Splunk screenshots and results.]
 
 ## 5. Findings and Conclusion
-Splunk
+[Actual results, what they reveal, unusual activity, outcome.]
 
 ## 6. Verdict
 ### Verdict
@@ -26,6 +25,6 @@ Splunk
 [Explain why this is a true positive or false positive.]
 
 ## 7. Recommendations
-Splunk
+[Actions based on findings.]
 
 **End of Investigation Report**
