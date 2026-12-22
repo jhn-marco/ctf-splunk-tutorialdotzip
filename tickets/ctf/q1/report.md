@@ -5,17 +5,18 @@ Splunk
 
 ## 2. SPL Query
 ```spl
-# Paste your final SPL query here
+Splunk
 ```
 
 ## 3. Query Explanation
-[Explain how the query works and why you used each command.]
+Splunk
 
 ## 4. Screenshots / Evidence
-[Insert actual Splunk screenshots and results.]
+Splunk
+![screenshot 01.png](screenshots/01.png)
 
 ## 5. Findings and Conclusion
-[Actual results, what they reveal, unusual activity, outcome.]
+Splunk
 
 ## 6. Verdict
 ### Verdict
@@ -25,6 +26,6 @@ Splunk
 [Explain why this is a true positive or false positive.]
 
 ## 7. Recommendations
-[Actions based on findings.]
+Splunk
 
 **End of Investigation Report**
