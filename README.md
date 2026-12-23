@@ -10,7 +10,7 @@ cmd/writeup/          one-off write-up regeneration CLI
 internal/ticketing/   HTTP API, report parser, Git automation, CTF engine + tests
 internal/writeup/     auto-generates docs/WRITEUP.md from tickets and CTF progress
 web/                  embedded single-page UI (index.html)
-docs/                 WRITEUP.md (generated), curated intro/outro prose, architecture notes
+docs/                 generated WRITEUP.md (assignments) + CTF_WRITEUP.md (CTF), curated prose, architecture notes
 samples/ctf/          synthetic, publish-safe demo question bank
 tickets/              investigation tickets (level-01..05) and CTF progress (ctf/)
 ```
@@ -49,11 +49,14 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 - Flags are matched exactly (case-sensitive) against `ctf_answers.csv`. The report is optional: submitting a correct flag alone awards the base points minus any hint costs already purchased (10% / 25% / 40% of base points for hints 1/2/3).
 - To earn the 5-point technique bonus, write an SPL query or a description of the technique in the report before submitting the flag. Solving locks the report; Reset clears that question's progress.
 
-## Auto-generated write-up
+## Auto-generated write-ups
 
-`docs/WRITEUP.md` is regenerated automatically on every ticket action (save, status change, screenshot, hint, solve, reset) and committed/pushed together with the ticket change. It includes the assignment table, four SPL deep dives with live queries and evidence links, and the CTF scoreboard/progress — all derived from current state, with no answers or hint text.
+Two separate portfolio write-ups are regenerated automatically on every ticket action (save, status change, screenshot, hint, solve, reset) and committed/pushed together with the ticket change:
 
-Edit `docs/writeup-intro.md` and `docs/writeup-outro.md` for your own framing and reflection; everything between the auto-generated markers is replaced on each refresh. To regenerate manually: `go run ./cmd/writeup`.
+- `docs/WRITEUP.md` — assignment track: progress table and four SPL deep dives with live queries and evidence links.
+- `docs/CTF_WRITEUP.md` — CTF track: scoreboard, solved questions, attached reports/evidence, hint investment, and question-bank coverage.
+
+Both are derived from current state, with no answers or hint text. Edit `docs/writeup-intro.md` / `docs/writeup-outro.md` and `docs/ctf-writeup-intro.md` / `docs/ctf-writeup-outro.md` for your own framing and reflection; only content between the auto-generated markers is replaced. To regenerate manually: `go run ./cmd/writeup`.
 
 ## Security
 

@@ -1,6 +1,7 @@
-// Package writeup regenerates docs/WRITEUP.md from the current assignment
-// tickets and CTF progress. It intentionally accepts only public question
-// metadata: answers and hint text never enter this package.
+// Package writeup regenerates docs/WRITEUP.md (assignments) and
+// docs/CTF_WRITEUP.md (CTF) from the current ticket state. It intentionally
+// accepts only public question metadata: answers and hint text never enter
+// this package.
 package writeup
 
 import (
@@ -14,8 +15,10 @@ import (
 )
 
 const (
-	markerStart = "<!-- BEGIN AUTO-GENERATED CONTENT — edit docs/writeup-intro.md or docs/writeup-outro.md instead -->"
-	markerEnd   = "<!-- END AUTO-GENERATED CONTENT -->"
+	markerStart    = "<!-- BEGIN AUTO-GENERATED CONTENT — edit docs/writeup-intro.md or docs/writeup-outro.md instead -->"
+	markerEnd      = "<!-- END AUTO-GENERATED CONTENT -->"
+	ctfMarkerStart = "<!-- BEGIN AUTO-GENERATED CTF CONTENT — edit docs/ctf-writeup-intro.md or docs/ctf-writeup-outro.md instead -->"
+	ctfMarkerEnd   = "<!-- END AUTO-GENERATED CTF CONTENT -->"
 )
 
 // QuestionMeta is the only CTF bank data passed to the generator.
@@ -65,38 +68,69 @@ type ctfProgress struct {
 	Points    int    `json:"points,omitempty"`
 }
 
-// Refresh rebuilds docs/WRITEUP.md from the editable intro/outro prose and
-// current ticket state. It reports whether the file changed on disk.
-func Refresh(cfg Config) (bool, error) {
+// RefreshAll regenerates both the assignment write-up and the CTF write-up,
+// returning the paths (relative to the repo root) whose contents changed.
+func RefreshAll(cfg Config) ([]string, error) {
 	if cfg.RepoRoot == "" {
-		return false, fmt.Errorf("repo root is empty")
+		return nil, fmt.Errorf("repo root is empty")
 	}
 	docsDir := filepath.Join(cfg.RepoRoot, "docs")
-	body, err := renderBody(cfg)
+	assignBody, err := renderAssignments(cfg)
+	if err != nil {
+		return nil, err
+	}
+	var changed []string
+	if ok, err := writeTarget(docsDir, "WRITEUP.md", "writeup-intro.md", "writeup-outro.md",
+		"# Splunk Investigation Workspace\n\n", markerStart, markerEnd, assignBody); err != nil {
+		return nil, err
+	} else if ok {
+		changed = append(changed, "docs/WRITEUP.md")
+	}
+	if ok, err := writeTarget(docsDir, "CTF_WRITEUP.md", "ctf-writeup-intro.md", "ctf-writeup-outro.md",
+		"# BOTSv3 Capture the Flag Write-up\n\n", ctfMarkerStart, ctfMarkerEnd, renderCTF(cfg)); err != nil {
+		return nil, err
+	} else if ok {
+		changed = append(changed, "docs/CTF_WRITEUP.md")
+	}
+	return changed, nil
+}
+
+// Refresh rebuilds only docs/WRITEUP.md (assignments).
+func Refresh(cfg Config) (bool, error) {
+	changed, err := RefreshAll(cfg)
 	if err != nil {
 		return false, err
 	}
-	intro, err := readOptional(filepath.Join(docsDir, "writeup-intro.md"))
+	for _, p := range changed {
+		if p == "docs/WRITEUP.md" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func writeTarget(docsDir, file, introFile, outroFile, defaultIntro, start, end, body string) (bool, error) {
+	intro, err := readOptional(filepath.Join(docsDir, introFile))
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
-	outro, err := readOptional(filepath.Join(docsDir, "writeup-outro.md"))
+	outro, err := readOptional(filepath.Join(docsDir, outroFile))
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
 	if strings.TrimSpace(intro) == "" {
-		intro = "# Splunk Investigation Workspace\n\n"
+		intro = defaultIntro
 	}
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(intro, "\n") + "\n\n")
-	b.WriteString(markerStart + "\n\n")
+	b.WriteString(start + "\n\n")
 	b.WriteString(strings.TrimSpace(body) + "\n\n")
-	b.WriteString(markerEnd + "\n")
+	b.WriteString(end + "\n")
 	if s := strings.TrimSpace(outro); s != "" {
 		b.WriteString("\n" + s + "\n")
 	}
 	out := []byte(b.String())
-	target := filepath.Join(docsDir, "WRITEUP.md")
+	target := filepath.Join(docsDir, file)
 	if old, err := os.ReadFile(target); err == nil && string(old) == string(out) {
 		return false, nil
 	}
@@ -118,7 +152,7 @@ func link(base string) string {
 	return "../" + filepath.ToSlash(filepath.Join("tickets", filepath.FromSlash(base)))
 }
 
-func renderBody(cfg Config) (string, error) {
+func renderAssignments(cfg Config) (string, error) {
 	assignments, err := collectAssignments(cfg.TicketsDir)
 	if err != nil {
 		return "", err
@@ -174,13 +208,12 @@ func renderBody(cfg Config) (string, error) {
 			fmt.Fprintf(&b, "Evidence: ![%s search results](%s)\n\n", a.ID, link(a.Key+"/screenshots/"+a.Screenshots[0]))
 		}
 	}
-	b.WriteString(renderCTF(cfg))
 	return b.String(), nil
 }
 
 func renderCTF(cfg Config) string {
 	if len(cfg.Questions) == 0 {
-		return "## Capture the Flag (BOTSv3)\n\nCTF content not loaded.\n"
+		return "## Progress\n\nCTF content not loaded.\n"
 	}
 	maxScore, earned, hintSpent, solved := 0, 0, 0, 0
 	type solvedRow struct {
@@ -221,7 +254,7 @@ func renderCTF(cfg Config) string {
 	})
 
 	var b strings.Builder
-	b.WriteString("## Capture the Flag (BOTSv3)\n\n")
+	b.WriteString("## Scoreboard\n\n")
 	b.WriteString("| Metric | Value |\n| --- | --- |\n")
 	fmt.Fprintf(&b, "| Questions | %d |\n", len(cfg.Questions))
 	fmt.Fprintf(&b, "| Max points | %d |\n", maxScore)
@@ -238,6 +271,53 @@ func renderCTF(cfg Config) string {
 			fmt.Fprintf(&b, "| %s | %s | %s | %s | %d | %s |\n",
 				r.num, escapeCell(r.text), r.points, r.bonus, r.hints, r.date)
 		}
+		b.WriteString("\n")
+	}
+	b.WriteString("### Investigation notes\n\n")
+	notes := 0
+	for _, q := range cfg.Questions {
+		p := readProgress(filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number))
+		if p.SolvedAt == "" {
+			continue
+		}
+		dir := filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number)
+		parts := []string{}
+		if _, err := os.Stat(filepath.Join(dir, "report.md")); err == nil {
+			parts = append(parts, fmt.Sprintf("[Report](%s)", link("ctf/q"+q.Number+"/report.md")))
+		}
+		if spls, err := filepath.Glob(filepath.Join(dir, "*.spl")); err == nil && len(spls) > 0 {
+			parts = append(parts, fmt.Sprintf("[SPL](%s)", link("ctf/q"+q.Number+"/"+filepath.Base(spls[0]))))
+		}
+		if shots, err := filepath.Glob(filepath.Join(dir, "screenshots", "*")); err == nil && len(shots) > 0 {
+			parts = append(parts, fmt.Sprintf("[Evidence](%s)", link("ctf/q"+q.Number+"/screenshots/"+filepath.Base(shots[0]))))
+		}
+		if len(parts) == 0 {
+			continue
+		}
+		notes++
+		fmt.Fprintf(&b, "- **Q%s** (%d pts): %s\n", q.Number, p.Points, strings.Join(parts, " · "))
+	}
+	if notes == 0 {
+		b.WriteString("No reports or evidence files attached to solved questions yet. Add a report to a CTF question to earn the 5-point technique bonus and link it here.\n")
+	}
+	b.WriteString("\n### Hint investment\n\n")
+	var hintLines []string
+	for _, q := range cfg.Questions {
+		p := readProgress(filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number))
+		if p.HintsUsed == 0 {
+			continue
+		}
+		state := "in progress"
+		if p.SolvedAt != "" {
+			state = "solved"
+		}
+		hintLines = append(hintLines, fmt.Sprintf("| Q%s | %d | %d | %s |\n", q.Number, p.HintsUsed, p.HintSpent, state))
+	}
+	if len(hintLines) == 0 {
+		b.WriteString("No hints purchased yet.\n")
+	} else {
+		b.WriteString("| Question | Hints used | Points deducted | Status |\n| --- | ---: | ---: | --- |\n")
+		b.WriteString(strings.Join(hintLines, ""))
 		b.WriteString("\n")
 	}
 	b.WriteString("### Question bank coverage\n\n")

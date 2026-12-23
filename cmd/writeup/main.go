@@ -1,10 +1,12 @@
-// Command writeup regenerates docs/WRITEUP.md from the current tickets and CTF
-// progress. The server also does this automatically on every ticket action.
+// Command writeup regenerates docs/WRITEUP.md and docs/CTF_WRITEUP.md from the
+// current tickets and CTF progress. The server also does this automatically on
+// every ticket action.
 package main
 
 import (
 	"fmt"
 	"log"
+	"strings"
 
 	"splunk-ticketing/internal/ticketing"
 )
@@ -14,9 +16,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if changed {
-		fmt.Println("docs/WRITEUP.md updated")
-	} else {
-		fmt.Println("docs/WRITEUP.md unchanged")
+	if len(changed) == 0 {
+		fmt.Println("write-ups unchanged")
+		return
 	}
+	fmt.Println("updated:", strings.Join(changed, ", "))
 }

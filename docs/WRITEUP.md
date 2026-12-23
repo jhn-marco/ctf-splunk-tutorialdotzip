@@ -1,17 +1,14 @@
-# Splunk Investigation Workspace: Assignments & BOTSv3 CTF
+# Splunk Investigation Workspace: Assignment Write-up
 
 I built a small, self-contained Go + JavaScript workspace to practice Splunk investigations the way a SOC analyst actually works: start with a data inventory, build and validate SPL queries, capture screenshot evidence, write up findings and recommendations, and keep every artefact version-controlled.
 
-The project has two complementary tracks:
-
-- **Structured assignments** — a graded progression from SPL fundamentals (index/sourcetype discovery, filtering, aggregation, deduplication) into data analysis (`eval`, derived fields, regex extraction, extraction validation, top-N ranking). Each ticket stores the assignment brief, a saved `.spl` query, a structured investigation report, and screenshots.
-- **BOTSv3 Capture the Flag** — 58 incident-response questions spanning AWS/CloudTrail/S3/IAM, email and phishing, web activity, Windows process/registry telemetry, and DNS/network evidence, served by a custom grading engine with paywalled hints and optional technique bonuses.
+This document covers the **structured assignment track** — a graded progression from SPL fundamentals (index/sourcetype discovery, filtering, aggregation, deduplication) into data analysis (`eval`, derived fields, regex extraction, extraction validation, top-N ranking). Each ticket stores the assignment brief, a saved `.spl` query, a structured investigation report, and screenshots. The separate [CTF_WRITEUP.md](CTF_WRITEUP.md) covers the BOTSv3 Capture the Flag track.
 
 ## Workflow
 
-Every investigation follows the same loop: **inventory the data → identify the relevant sourcetype and fields → narrow with filters → aggregate or extract → validate the result → document it with SPL, evidence, findings, and a verdict**. Saving a ticket or submitting a flag automatically commits and pushes the work, so the Git history is a chronological record of the investigation.
+Every investigation follows the same loop: **inventory the data → identify the relevant sourcetype and fields → narrow with filters → aggregate or extract → validate the result → document it with SPL, evidence, findings, and a verdict**. Saving a ticket automatically commits and pushes the work, so the Git history is a chronological record of the investigation.
 
-The sections below are generated automatically from the current tickets and CTF progress; the framing in this introduction and the closing notes is maintained separately in `docs/writeup-intro.md` and `docs/writeup-outro.md`.
+The sections below are generated automatically from the current assignment tickets; the framing in this introduction and the closing notes is maintained separately in `docs/writeup-intro.md` and `docs/writeup-outro.md`.
 
 <!-- BEGIN AUTO-GENERATED CONTENT — edit docs/writeup-intro.md or docs/writeup-outro.md instead -->
 
@@ -116,49 +113,21 @@ index=tutorial sourcetype=secure-2 host IN (www1, www2, www3) "Failed password"
 
 Evidence: ![A12 search results](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/screenshots/01.png)
 
-## Capture the Flag (BOTSv3)
-
-| Metric | Value |
-| --- | --- |
-| Questions | 58 |
-| Max points | 23340 |
-| Points earned | 50 |
-| Solved | 1 |
-| Points spent on hints | 110 |
-
-### Solved questions
-
-| # | Question | Points | Bonus | Hints | Solved |
-| --- | --- | ---: | ---: | ---: | --- |
-| 1 | This is a simple question to get you familiar with submitting answers. What is the name of the company that ma… | 50 | 0 | 0 | 2026-12-23 |
-
-### Question bank coverage
-
-| Topic family | Questions |
-| --- | ---: |
-| AWS / CloudTrail / S3 / IAM | 11 |
-| Email / phishing | 6 |
-| Web / HTTP | 9 |
-| Windows / processes / registry | 5 |
-| DNS / network | 2 |
-
 <!-- END AUTO-GENERATED CONTENT -->
 
 ## Engineering notes
 
-The workspace is a single zero-dependency Go binary with an embedded UI. A few design choices worth calling out:
+The workspace is a single zero-dependency Go binary with an embedded UI. A few choices make the investigation habit stick:
 
-- **Server-side grading.** CTF answers and hint text stay in server memory and are never sent to the browser before purchase; flags are compared exactly (case-sensitive, whitespace trimmed).
-- **Hint economy.** Purchased hints deduct 10% / 25% / 40% of a question's base points, matching the official BOTSv3 rules, and the UI updates the potential score live.
-- **Optional report, earned bonus.** A correct flag solves a question without a written report, while the 5-point technique bonus requires an SPL query or technique description in the saved report — so no empty `report.md` is ever created or committed.
-- **Filesystem as source of truth.** Tickets are plain directories of markdown, SPL, JSON progress, and screenshots, readable and diffable outside the app. Legacy combined reports remain supported for backward compatibility.
-- **Git-backed workflow.** Each save, hint purchase, solve, screenshot, or reset stages only the affected ticket (plus this generated write-up), commits with a descriptive message, and pushes the current branch.
+- **Filesystem as source of truth.** Tickets are plain directories of markdown, SPL, JSON status, and screenshots, readable and diffable outside the app. Legacy combined reports remain supported for backward compatibility.
+- **Evidence-aware workflow.** Screenshots are stored per ticket with deduplication and orphan cleanup; submitting an assignment requires an SPL query, findings, and at least one screenshot.
+- **Git-backed workflow.** Each save, status change, or screenshot stages only the affected ticket (plus the generated write-ups), commits with a descriptive message, and pushes the current branch.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the component diagram and request flow. Only a synthetic demo bank (`samples/ctf/`) is published with the repository; the real BOTSv3 answer key is kept local and excluded by `.gitignore`.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the component diagram and request flow.
 
 ## Reflection & next steps
 
-Working through these assignments reinforced that the hard part of an investigation is rarely the final search — it is knowing what data exists, checking that field extractions are complete, and producing evidence someone else can reproduce. Next steps are extending the assignment set to levels 3–5 (intermediate/advanced SPL and production simulations), converting recurring queries into detections, and adding automated validation of evidence references before a ticket can be closed.
+Working through these assignments reinforced that the hard part of an investigation is rarely the final search — it is knowing what data exists, checking that field extractions are complete, and producing evidence someone else can reproduce. Next steps are extending the assignment set to levels 3–5 (intermediate/advanced SPL and production simulations) and adding automated validation of evidence references before a ticket can be closed.
 
 ## Run locally
 

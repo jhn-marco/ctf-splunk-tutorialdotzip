@@ -435,7 +435,7 @@ func publicCTFQuestions() []writeup.QuestionMeta {
 	return out
 }
 
-func refreshWriteupFor(dir, repoRoot string) (bool, error) {
+func refreshWriteupFor(dir, repoRoot string) ([]string, error) {
 	old := ctfContent
 	defer func() { ctfContent = old }()
 	if ctfContent == nil {
@@ -445,23 +445,23 @@ func refreshWriteupFor(dir, repoRoot string) (bool, error) {
 			}
 		}
 	}
-	return writeup.Refresh(writeup.Config{
+	return writeup.RefreshAll(writeup.Config{
 		TicketsDir: dir,
 		RepoRoot:   repoRoot,
 		Questions:  publicCTFQuestions(),
 	})
 }
 
-// RefreshWriteup regenerates docs/WRITEUP.md from the configured tickets folder
-// and CTF content directory. Used by the standalone cmd/writeup CLI.
-func RefreshWriteup() (bool, error) {
+// RefreshWriteup regenerates docs/WRITEUP.md and docs/CTF_WRITEUP.md from the
+// configured tickets folder and CTF content directory. Used by cmd/writeup.
+func RefreshWriteup() ([]string, error) {
 	dir, err := resolveTicketsDir()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	repo := detectCodeRepoRoot()
 	if repo == "" {
-		return false, fmt.Errorf("could not detect repo root")
+		return nil, fmt.Errorf("could not detect repo root")
 	}
 	return refreshWriteupFor(dir, repo)
 }
@@ -481,10 +481,10 @@ func gitCommitTicket(ticketDir, message string) string {
 	paths := []string{rel}
 	writeupWarning := ""
 	if ticketsRepo == detectCodeRepoRoot() {
-		if _, err := refreshWriteupFor(ticketsDir, ticketsRepo); err != nil {
+		if changed, err := refreshWriteupFor(ticketsDir, ticketsRepo); err != nil {
 			writeupWarning = "write-up refresh failed: " + err.Error()
 		} else {
-			paths = append(paths, "docs/WRITEUP.md")
+			paths = append(paths, changed...)
 		}
 	}
 
