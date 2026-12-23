@@ -8,9 +8,9 @@ A local, zero-dependency Go + JavaScript workspace for writing Splunk investigat
 cmd/ticketing/        application entrypoint
 cmd/writeup/          one-off write-up regeneration CLI
 internal/ticketing/   HTTP API, report parser, Git automation, CTF engine + tests
-internal/writeup/     auto-generates docs/WRITEUP.md from tickets and CTF progress
+internal/writeup/     auto-generates docs write-ups from tickets and CTF progress
 web/                  embedded single-page UI (index.html)
-docs/                 generated WRITEUP.md (assignments) + CTF_WRITEUP.md (CTF), curated prose, architecture notes
+docs/                 generated write-ups, templates, architecture notes
 samples/ctf/          synthetic, publish-safe demo question bank
 tickets/              investigation tickets (level-01..05) and CTF progress (ctf/)
 ```
@@ -51,12 +51,12 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 
 ## Auto-generated write-ups
 
-Two separate portfolio write-ups are regenerated automatically on every ticket action (save, status change, screenshot, hint, solve, reset) and committed/pushed together with the ticket change:
+Two portfolio write-ups are regenerated on every ticket action and committed with the change:
 
-- `docs/WRITEUP.md` — assignment track: progress table and four SPL deep dives with live queries and evidence links.
-- `docs/CTF_WRITEUP.md` — CTF track: scoreboard, solved questions, attached reports/evidence, hint investment, and question-bank coverage.
+- `docs/WRITEUP.md` — assignment progress + selected SPL deep dives.
+- `docs/CTF_WRITEUP.md` — CTF scoreboard, solved notes, hint investment.
 
-Both are derived from current state, with no answers or hint text. Edit `docs/writeup-intro.md` / `docs/writeup-outro.md` and `docs/ctf-writeup-intro.md` / `docs/ctf-writeup-outro.md` for your own framing and reflection; only content between the auto-generated markers is replaced. To regenerate manually: `go run ./cmd/writeup`.
+They are derived from current state (no answers/hint text). Edit framing in `docs/templates/` (`writeup-intro.md`, `writeup-outro.md`, `ctf-writeup-intro.md`, `ctf-writeup-outro.md`); the generator only replaces the marked auto section. Manual regen: `go run ./cmd/writeup`.
 
 ## Security
 

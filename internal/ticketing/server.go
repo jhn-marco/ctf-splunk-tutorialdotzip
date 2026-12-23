@@ -635,7 +635,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 		js(w, out, 200)
 	case "/api/import":
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		p1, p2 := splitReport(string(b))
+		// Import is Part 1 (assignment brief) only. Ignore any included Part 2.
+		p1, _ := splitReport(string(b))
 		m := parseMeta(p1)
 		ld, ok := levelDir(m.Level)
 		if m.ID == "" || m.Title == "" || !ok {
@@ -657,8 +658,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "could not write assignment")
 			return
 		}
-		reportContent := render(parse(p2)) // uses imported part 2 when present, else template
-		if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(reportContent), 0o644); err != nil {
+		// Always create a fresh Part 2 report template.
+		if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(render(nil)), 0o644); err != nil {
 			fail(w, 500, "could not write report")
 			return
 		}

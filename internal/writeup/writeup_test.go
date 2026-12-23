@@ -20,10 +20,10 @@ func writeFile(t *testing.T, path, content string) {
 func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 	root := t.TempDir()
 	tickets := filepath.Join(root, "tickets")
-	writeFile(t, filepath.Join(root, "docs", "writeup-intro.md"), "# Assignment Intro\n\nCurated assignment framing.\n")
-	writeFile(t, filepath.Join(root, "docs", "writeup-outro.md"), "## Assignment Outro\n\nCurated assignment reflection.\n")
-	writeFile(t, filepath.Join(root, "docs", "ctf-writeup-intro.md"), "# CTF Intro\n\nCurated CTF methodology.\n")
-	writeFile(t, filepath.Join(root, "docs", "ctf-writeup-outro.md"), "## CTF Outro\n\nCurated CTF reflection.\n")
+	writeFile(t, filepath.Join(root, "docs", "templates", "writeup-intro.md"), "# Assignment Intro\n\nCurated assignment framing.\n")
+	writeFile(t, filepath.Join(root, "docs", "templates", "writeup-outro.md"), "## Assignment Outro\n\nCurated assignment reflection.\n")
+	writeFile(t, filepath.Join(root, "docs", "templates", "ctf-writeup-intro.md"), "# CTF Intro\n\nCurated CTF methodology.\n")
+	writeFile(t, filepath.Join(root, "docs", "templates", "ctf-writeup-outro.md"), "## CTF Outro\n\nCurated CTF reflection.\n")
 
 	a01 := filepath.Join(tickets, "level-01", "a01-build-inventory")
 	writeFile(t, filepath.Join(a01, "report.md"), "# PART 1: ASSIGNMENT\n\n| Assignment ID | `A01` |\n| Assignment Title | Build a Data Inventory |\n| Level | `1 - SPL Fundamentals` |\n\n---\n\n# PART 2: INVESTIGATION REPORT\n")

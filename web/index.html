@@ -536,7 +536,7 @@ textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
         <button type="button" class="seg-btn" data-mode="ctf" id="modeCtf">Capture the Flag</button>
       </div>
       <div id="assignTools">
-        <button class="btn btn-primary import-btn" id="importBtn" type="button">Import assignment</button>
+        <button class="btn btn-primary import-btn" id="importBtn" type="button">Import assignment (Part 1)</button>
         <input type="file" id="file" accept=".md,text/markdown,text/plain" hidden>
         <div class="search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -565,8 +565,8 @@ textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
       <div class="topbar-right">
         <span class="save-indicator" id="gitNotice" style="display:none;color:#b45309;font-size:12px;max-width:340px;text-align:right"></span>
         <span class="save-indicator" id="saveState">Ready</span>
-        <button class="btn btn-ghost btn-sm" id="copyBtn" type="button" style="display:none" title="Copy report markdown">Copy report</button>
-        <button class="btn btn-ghost btn-sm" id="downloadBtn" type="button" style="display:none" title="Download report.md">Download</button>
+        <button class="btn btn-ghost btn-sm" id="copyBtn" type="button" style="display:none" title="Copy markdown">Copy</button>
+        <button class="btn btn-ghost btn-sm" id="downloadBtn" type="button" style="display:none" title="Download markdown">Download</button>
         <button class="btn btn-ghost btn-sm btn-danger-text" id="deleteBtn" type="button" style="display:none" title="Delete ticket">Delete</button>
         <button class="btn" id="reopenBtn" type="button" style="display:none">Reopen</button>
         <button class="btn btn-primary" id="submitBtn" type="button" style="display:none">Submit</button>
@@ -579,10 +579,10 @@ textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
       <div class="empty-state" id="emptyState">
         <div class="empty-card" id="emptyCard">
           <h2>No assignment selected</h2>
-          <p>Import an assignment markdown file to create a local ticket. Select an assignment from the sidebar to review the brief and document your investigation.</p>
+          <p>Import an assignment brief (Part 1) to create a local ticket. The app creates a separate report template (Part 2) automatically.</p>
           <div class="empty-steps">
-            <div class="empty-step"><span class="step-num">1</span><span>Import an assignment markdown file.</span></div>
-            <div class="empty-step"><span class="step-num">2</span><span>Review the brief and complete the investigation report.</span></div>
+            <div class="empty-step"><span class="step-num">1</span><span>Import assignment Part 1 markdown.</span></div>
+            <div class="empty-step"><span class="step-num">2</span><span>Review the brief and complete the generated report.</span></div>
             <div class="empty-step"><span class="step-num">3</span><span>Submit when the required fields and evidence are ready.</span></div>
           </div>
         </div>
@@ -957,8 +957,8 @@ function renderList() {
   const rows = filteredTickets();
   if (!rows.length) {
     const emptyText = tickets.length
-      ? ({ open:'No open tickets. Import an assignment to start.', draft:'No draft tickets. Start writing a ticket to see it here.', closed:'No closed tickets. Submit a draft to see it here.' }[activeTab] || 'No assignments match this filter.')
-      : 'No assignments yet. Import an assignment markdown file to begin.';
+      ? ({ open:'No open tickets. Import an assignment (Part 1) to start.', draft:'No draft tickets. Start writing a ticket to see it here.', closed:'No closed tickets. Submit a draft to see it here.' }[activeTab] || 'No assignments match this filter.')
+      : 'No assignments yet. Import an assignment (Part 1) markdown file to begin.';
     $('list').innerHTML = `<div class="empty-list">${emptyText}</div>`;
     return;
   }
@@ -1043,10 +1043,10 @@ function showEmpty() {
       <p>Select a question from the sidebar and enter the exact flag below it. A report is optional — use Add report to document your SPL query or technique for bonus points below the answer. Hints can be purchased at a point cost.</p>`;
   } else {
     $('emptyCard').innerHTML = `<h2>No assignment selected</h2>
-      <p>Import an assignment markdown file to create a local ticket. Select an assignment from the sidebar to review the brief and document your investigation.</p>
+      <p>Import an assignment brief (Part 1) to create a local ticket. The app creates a separate report template (Part 2) automatically.</p>
       <div class="empty-steps">
-        <div class="empty-step"><span class="step-num">1</span><span>Import an assignment markdown file.</span></div>
-        <div class="empty-step"><span class="step-num">2</span><span>Review the brief and complete the investigation report.</span></div>
+        <div class="empty-step"><span class="step-num">1</span><span>Import assignment Part 1 markdown.</span></div>
+        <div class="empty-step"><span class="step-num">2</span><span>Review the brief and complete the generated report.</span></div>
         <div class="empty-step"><span class="step-num">3</span><span>Submit when the required fields and evidence are ready.</span></div>
       </div>`;
   }
@@ -2039,12 +2039,14 @@ function saveBlob(name, content, type='text/markdown;charset=utf-8') {
   URL.revokeObjectURL(url);
 }
 
-function downloadChoice() {
+function exportChoice(action='download') {
   return new Promise(resolve => {
     const modal = $('downloadModal');
     const cancel = $('downloadCancelBtn');
     const ticketBtn = $('downloadTicketBtn');
     const reportBtn = $('downloadReportBtn');
+    $('downloadModalTitle').textContent = action === 'copy' ? 'Copy markdown' : 'Download';
+    $('downloadModalMsg').textContent = action === 'copy' ? 'Choose what to copy to the clipboard.' : 'Choose what to download.';
     modal.classList.add('show');
     modal.setAttribute('aria-hidden', 'false');
     const cleanup = (value) => {
@@ -2055,6 +2057,8 @@ function downloadChoice() {
       reportBtn.onclick = null;
       modal.onclick = null;
       document.removeEventListener('keydown', onKey);
+      $('downloadModalTitle').textContent = 'Download';
+      $('downloadModalMsg').textContent = 'Choose what to download.';
       resolve(value);
     };
     const onKey = (e) => { if (e.key === 'Escape') cleanup(null); };
@@ -2067,9 +2071,22 @@ function downloadChoice() {
   });
 }
 
+async function copyReport() {
+  if (!currentKey) return;
+  const kind = await exportChoice('copy');
+  if (!kind) return;
+  try {
+    const r = await api('/api/report?key=' + encodeURIComponent(currentKey) + '&kind=' + encodeURIComponent(kind));
+    await navigator.clipboard.writeText(r.content || '');
+    toast(kind === 'report' ? 'Report copied to clipboard.' : 'Ticket copied to clipboard.', 'ok');
+  } catch (e) {
+    showError('Could not copy: ' + (e.message || 'unknown error'));
+  }
+}
+
 async function downloadReport() {
   if (!currentKey) return;
-  const kind = await downloadChoice();
+  const kind = await exportChoice('download');
   if (!kind) return;
   try {
     const r = await api('/api/report?key=' + encodeURIComponent(currentKey) + '&kind=' + encodeURIComponent(kind));

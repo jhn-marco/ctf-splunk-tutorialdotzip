@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	markerStart    = "<!-- BEGIN AUTO-GENERATED CONTENT — edit docs/writeup-intro.md or docs/writeup-outro.md instead -->"
+	markerStart    = "<!-- BEGIN AUTO-GENERATED CONTENT — edit docs/templates/writeup-intro.md or docs/templates/writeup-outro.md instead -->"
 	markerEnd      = "<!-- END AUTO-GENERATED CONTENT -->"
-	ctfMarkerStart = "<!-- BEGIN AUTO-GENERATED CTF CONTENT — edit docs/ctf-writeup-intro.md or docs/ctf-writeup-outro.md instead -->"
+	ctfMarkerStart = "<!-- BEGIN AUTO-GENERATED CTF CONTENT — edit docs/templates/ctf-writeup-intro.md or docs/templates/ctf-writeup-outro.md instead -->"
 	ctfMarkerEnd   = "<!-- END AUTO-GENERATED CTF CONTENT -->"
 )
 
@@ -75,18 +75,19 @@ func RefreshAll(cfg Config) ([]string, error) {
 		return nil, fmt.Errorf("repo root is empty")
 	}
 	docsDir := filepath.Join(cfg.RepoRoot, "docs")
+	templatesDir := filepath.Join(docsDir, "templates")
 	assignBody, err := renderAssignments(cfg)
 	if err != nil {
 		return nil, err
 	}
 	var changed []string
-	if ok, err := writeTarget(docsDir, "WRITEUP.md", "writeup-intro.md", "writeup-outro.md",
+	if ok, err := writeTarget(docsDir, templatesDir, "WRITEUP.md", "writeup-intro.md", "writeup-outro.md",
 		"# Splunk Investigation Workspace\n\n", markerStart, markerEnd, assignBody); err != nil {
 		return nil, err
 	} else if ok {
 		changed = append(changed, "docs/WRITEUP.md")
 	}
-	if ok, err := writeTarget(docsDir, "CTF_WRITEUP.md", "ctf-writeup-intro.md", "ctf-writeup-outro.md",
+	if ok, err := writeTarget(docsDir, templatesDir, "CTF_WRITEUP.md", "ctf-writeup-intro.md", "ctf-writeup-outro.md",
 		"# BOTSv3 Capture the Flag Write-up\n\n", ctfMarkerStart, ctfMarkerEnd, renderCTF(cfg)); err != nil {
 		return nil, err
 	} else if ok {
@@ -109,12 +110,12 @@ func Refresh(cfg Config) (bool, error) {
 	return false, nil
 }
 
-func writeTarget(docsDir, file, introFile, outroFile, defaultIntro, start, end, body string) (bool, error) {
-	intro, err := readOptional(filepath.Join(docsDir, introFile))
+func writeTarget(docsDir, templatesDir, file, introFile, outroFile, defaultIntro, start, end, body string) (bool, error) {
+	intro, err := readOptional(filepath.Join(templatesDir, introFile))
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
-	outro, err := readOptional(filepath.Join(docsDir, outroFile))
+	outro, err := readOptional(filepath.Join(templatesDir, outroFile))
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}

@@ -8,9 +8,9 @@ This document covers the **structured assignment track** — a graded progressio
 
 Every investigation follows the same loop: **inventory the data → identify the relevant sourcetype and fields → narrow with filters → aggregate or extract → validate the result → document it with SPL, evidence, findings, and a verdict**. Saving a ticket automatically commits and pushes the work, so the Git history is a chronological record of the investigation.
 
-The sections below are generated automatically from the current assignment tickets; the framing in this introduction and the closing notes is maintained separately in `docs/writeup-intro.md` and `docs/writeup-outro.md`.
+The sections below are generated from the current assignment tickets. Edit this intro or `docs/templates/writeup-outro.md` for framing; the generator replaces only the marked auto section.
 
-<!-- BEGIN AUTO-GENERATED CONTENT — edit docs/writeup-intro.md or docs/writeup-outro.md instead -->
+<!-- BEGIN AUTO-GENERATED CONTENT — edit docs/templates/writeup-intro.md or docs/templates/writeup-outro.md instead -->
 
 ## Assignment progress
 
