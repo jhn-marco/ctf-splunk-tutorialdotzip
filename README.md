@@ -6,9 +6,11 @@ A local, zero-dependency Go + JavaScript workspace for writing Splunk investigat
 
 ```text
 cmd/ticketing/        application entrypoint
+cmd/writeup/          one-off write-up regeneration CLI
 internal/ticketing/   HTTP API, report parser, Git automation, CTF engine + tests
+internal/writeup/     auto-generates docs/WRITEUP.md from tickets and CTF progress
 web/                  embedded single-page UI (index.html)
-docs/                 architecture notes
+docs/                 WRITEUP.md (generated), curated intro/outro prose, architecture notes
 samples/ctf/          synthetic, publish-safe demo question bank
 tickets/              investigation tickets (level-01..05) and CTF progress (ctf/)
 ```
@@ -46,6 +48,12 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 - Each question is stored under `tickets/ctf/qNNN/` (`.ctf`, `.status`, and optionally `report.md`, `.spl`, `screenshots/`) and auto-commits and pushes like any other ticket. No empty `report.md` is created or pushed unless you add a report.
 - Flags are matched exactly (case-sensitive) against `ctf_answers.csv`. The report is optional: submitting a correct flag alone awards the base points minus any hint costs already purchased (10% / 25% / 40% of base points for hints 1/2/3).
 - To earn the 5-point technique bonus, write an SPL query or a description of the technique in the report before submitting the flag. Solving locks the report; Reset clears that question's progress.
+
+## Auto-generated write-up
+
+`docs/WRITEUP.md` is regenerated automatically on every ticket action (save, status change, screenshot, hint, solve, reset) and committed/pushed together with the ticket change. It includes the assignment table, four SPL deep dives with live queries and evidence links, and the CTF scoreboard/progress — all derived from current state, with no answers or hint text.
+
+Edit `docs/writeup-intro.md` and `docs/writeup-outro.md` for your own framing and reflection; everything between the auto-generated markers is replaced on each refresh. To regenerate manually: `go run ./cmd/writeup`.
 
 ## Security
 

@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode"
 
+	"splunk-ticketing/internal/writeup"
 	"splunk-ticketing/web"
 )
 
@@ -410,6 +411,61 @@ func relToRepo(absPath string) (string, error) {
 	return rel, nil
 }
 
+// publicCTFQuestions exports only non-sensitive question metadata for the
+// generated write-up. Answers and hint text are deliberately excluded.
+func publicCTFQuestions() []writeup.QuestionMeta {
+	if ctfContent == nil {
+		return nil
+	}
+	out := make([]writeup.QuestionMeta, 0, len(ctfContent.order))
+	for _, n := range ctfContent.order {
+		q := ctfContent.byNum[n]
+		costs := make([]int, 0, len(q.Hints))
+		for _, h := range q.Hints {
+			costs = append(costs, h.Cost)
+		}
+		out = append(out, writeup.QuestionMeta{
+			Number:      q.Number,
+			Text:        q.Question,
+			BasePoints:  q.BasePoints,
+			BonusPoints: q.BonusPoints,
+			HintCosts:   costs,
+		})
+	}
+	return out
+}
+
+func refreshWriteupFor(dir, repoRoot string) (bool, error) {
+	old := ctfContent
+	defer func() { ctfContent = old }()
+	if ctfContent == nil {
+		if ctfDir, err := resolveCTFContentDir(); err == nil {
+			if bank, err := loadCTFBank(ctfDir); err == nil {
+				ctfContent = bank
+			}
+		}
+	}
+	return writeup.Refresh(writeup.Config{
+		TicketsDir: dir,
+		RepoRoot:   repoRoot,
+		Questions:  publicCTFQuestions(),
+	})
+}
+
+// RefreshWriteup regenerates docs/WRITEUP.md from the configured tickets folder
+// and CTF content directory. Used by the standalone cmd/writeup CLI.
+func RefreshWriteup() (bool, error) {
+	dir, err := resolveTicketsDir()
+	if err != nil {
+		return false, err
+	}
+	repo := detectCodeRepoRoot()
+	if repo == "" {
+		return false, fmt.Errorf("could not detect repo root")
+	}
+	return refreshWriteupFor(dir, repo)
+}
+
 func gitCommitTicket(ticketDir, message string) string {
 	if ticketsRepo == "" {
 		return "git repo not found for the tickets folder"
@@ -422,16 +478,28 @@ func gitCommitTicket(ticketDir, message string) string {
 	gitMu.Lock()
 	defer gitMu.Unlock()
 
-	add := exec.Command("git", "-C", ticketsRepo, "add", "-A", "--", rel)
+	paths := []string{rel}
+	writeupWarning := ""
+	if ticketsRepo == detectCodeRepoRoot() {
+		if _, err := refreshWriteupFor(ticketsDir, ticketsRepo); err != nil {
+			writeupWarning = "write-up refresh failed: " + err.Error()
+		} else {
+			paths = append(paths, "docs/WRITEUP.md")
+		}
+	}
+
+	addArgs := append([]string{"-C", ticketsRepo, "add", "-A", "--"}, paths...)
+	add := exec.Command("git", addArgs...)
 	if out, err := add.CombinedOutput(); err != nil {
 		return "git add failed: " + strings.TrimSpace(string(out)) + " (" + err.Error() + ")"
 	}
 
-	// Skip silently if there is nothing staged for this path.
-	diff := exec.Command("git", "-C", ticketsRepo, "diff", "--cached", "--quiet", "--", rel)
+	// Skip silently if there is nothing staged for these paths.
+	diffArgs := append([]string{"-C", ticketsRepo, "diff", "--cached", "--quiet", "--"}, paths...)
+	diff := exec.Command("git", diffArgs...)
 	if err := diff.Run(); err == nil {
 		// exit 0 => no staged changes
-		return ""
+		return writeupWarning
 	} else {
 		// exit 1 means there are staged changes; other errors are real failures.
 		var ee *exec.ExitError
@@ -440,7 +508,8 @@ func gitCommitTicket(ticketDir, message string) string {
 		}
 	}
 
-	commit := exec.Command("git", "-C", ticketsRepo, "commit", "-m", message, "--", rel)
+	commitArgs := append([]string{"-C", ticketsRepo, "commit", "-m", message, "--"}, paths...)
+	commit := exec.Command("git", commitArgs...)
 	if out, err := commit.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
@@ -448,7 +517,14 @@ func gitCommitTicket(ticketDir, message string) string {
 		}
 		return "git commit failed: " + msg
 	}
-	return gitPushAfterCommitLocked()
+	warn := gitPushAfterCommitLocked()
+	if writeupWarning != "" {
+		if warn != "" {
+			return writeupWarning + "; " + warn
+		}
+		return writeupWarning
+	}
+	return warn
 }
 
 // gitPushAfterCommitLocked pushes the current branch once a ticket commit succeeded.

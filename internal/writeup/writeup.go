@@ -1,0 +1,412 @@
+// Package writeup regenerates docs/WRITEUP.md from the current assignment
+// tickets and CTF progress. It intentionally accepts only public question
+// metadata: answers and hint text never enter this package.
+package writeup
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+const (
+	markerStart = "<!-- BEGIN AUTO-GENERATED CONTENT — edit docs/writeup-intro.md or docs/writeup-outro.md instead -->"
+	markerEnd   = "<!-- END AUTO-GENERATED CONTENT -->"
+)
+
+// QuestionMeta is the only CTF bank data passed to the generator.
+// Answer strings and hint text are deliberately excluded.
+type QuestionMeta struct {
+	Number      string
+	Text        string
+	BasePoints  int
+	BonusPoints int
+	HintCosts   []int
+}
+
+type Config struct {
+	TicketsDir string
+	RepoRoot   string
+	Questions  []QuestionMeta
+}
+
+type assignment struct {
+	ID, Title, Level, Category, QueryFile string
+	Key, Dir                              string
+	Status, Submitted                     string
+	SplFiles                              []string
+	Screenshots                           []string
+	ReportExists                          bool
+}
+
+var deepDiveNotes = map[string]string{
+	"A01": "Establishes a data inventory before any hunt: groups events by index, sourcetype, source, and host with counts and time coverage (`stats`, `convert ctime`).",
+	"A05": "Isolates failed purchase attempts with wildcard status and URI-query filters, then projects a clean evidence table (`table`).",
+	"A09": "Derives response sizes in KB and classifies large responses with `eval`/`if`, then summarizes the breakdown with `stats count BY`.",
+	"A12": "Extracts username and source IP from raw SSH text with `rex`, validates extraction completeness with `isnull`, and ranks the top offending IPs.",
+}
+
+var deepDiveOrder = []string{"A01", "A05", "A09", "A12"}
+
+type statusFile struct {
+	Status    string `json:"status"`
+	Submitted string `json:"submitted,omitempty"`
+}
+
+type ctfProgress struct {
+	HintsUsed int    `json:"hintsUsed"`
+	HintSpent int    `json:"hintSpent"`
+	SolvedAt  string `json:"solvedAt,omitempty"`
+	Bonus     int    `json:"bonus,omitempty"`
+	Points    int    `json:"points,omitempty"`
+}
+
+// Refresh rebuilds docs/WRITEUP.md from the editable intro/outro prose and
+// current ticket state. It reports whether the file changed on disk.
+func Refresh(cfg Config) (bool, error) {
+	if cfg.RepoRoot == "" {
+		return false, fmt.Errorf("repo root is empty")
+	}
+	docsDir := filepath.Join(cfg.RepoRoot, "docs")
+	body, err := renderBody(cfg)
+	if err != nil {
+		return false, err
+	}
+	intro, err := readOptional(filepath.Join(docsDir, "writeup-intro.md"))
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	outro, err := readOptional(filepath.Join(docsDir, "writeup-outro.md"))
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	if strings.TrimSpace(intro) == "" {
+		intro = "# Splunk Investigation Workspace\n\n"
+	}
+	var b strings.Builder
+	b.WriteString(strings.TrimRight(intro, "\n") + "\n\n")
+	b.WriteString(markerStart + "\n\n")
+	b.WriteString(strings.TrimSpace(body) + "\n\n")
+	b.WriteString(markerEnd + "\n")
+	if s := strings.TrimSpace(outro); s != "" {
+		b.WriteString("\n" + s + "\n")
+	}
+	out := []byte(b.String())
+	target := filepath.Join(docsDir, "WRITEUP.md")
+	if old, err := os.ReadFile(target); err == nil && string(old) == string(out) {
+		return false, nil
+	}
+	if err := os.WriteFile(target, out, 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func readOptional(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "", os.ErrNotExist
+	}
+	return string(b), err
+}
+
+func link(base string) string {
+	return "../" + filepath.ToSlash(filepath.Join("tickets", filepath.FromSlash(base)))
+}
+
+func renderBody(cfg Config) (string, error) {
+	assignments, err := collectAssignments(cfg.TicketsDir)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("## Assignment progress\n\n")
+	closed := 0
+	for _, a := range assignments {
+		if a.Status == "closed" {
+			closed++
+		}
+	}
+	fmt.Fprintf(&b, "%d of %d assignments closed with a saved report and evidence.\n\n", closed, len(assignments))
+	b.WriteString("| ID | Assignment | Level | Status | Submitted | Query | Report |\n")
+	b.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
+	for _, a := range assignments {
+		title := a.Title
+		if title == "" {
+			title = strings.ReplaceAll(strings.ReplaceAll(filepath.Base(a.Dir), "-", " "), "_", " ")
+		}
+		q := "—"
+		if len(a.SplFiles) > 0 {
+			q = fmt.Sprintf("[SPL](%s)", link(a.Key+"/"+filepath.Base(a.SplFiles[0])))
+		}
+		r := "—"
+		if a.ReportExists {
+			r = fmt.Sprintf("[Report](%s)", link(a.Key+"/report.md"))
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n",
+			a.ID, escapeCell(title), escapeCell(a.Level), a.Status, a.Submitted, q, r)
+	}
+	b.WriteString("\n## Selected investigation deep dives\n\n")
+	byID := map[string]*assignment{}
+	for i := range assignments {
+		byID[strings.ToUpper(assignments[i].ID)] = &assignments[i]
+	}
+	for _, id := range deepDiveOrder {
+		a := byID[id]
+		if a == nil {
+			continue
+		}
+		title := a.Title
+		if title == "" {
+			title = a.ID
+		}
+		fmt.Fprintf(&b, "### %s — %s\n\n%s\n\n", a.ID, title, deepDiveNotes[id])
+		query := splBody(a.SplFiles)
+		if query == "" {
+			query = "# Query not saved for this ticket"
+		}
+		b.WriteString("```spl\n" + query + "\n```\n\n")
+		if len(a.Screenshots) > 0 {
+			fmt.Fprintf(&b, "Evidence: ![%s search results](%s)\n\n", a.ID, link(a.Key+"/screenshots/"+a.Screenshots[0]))
+		}
+	}
+	b.WriteString(renderCTF(cfg))
+	return b.String(), nil
+}
+
+func renderCTF(cfg Config) string {
+	if len(cfg.Questions) == 0 {
+		return "## Capture the Flag (BOTSv3)\n\nCTF content not loaded.\n"
+	}
+	maxScore, earned, hintSpent, solved := 0, 0, 0, 0
+	type solvedRow struct {
+		num, text, points, bonus, date string
+		hints                          int
+	}
+	var rows []solvedRow
+	for _, q := range cfg.Questions {
+		maxScore += q.BasePoints + q.BonusPoints
+		p := readProgress(filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number))
+		earned += p.Points
+		hintSpent += p.HintSpent
+		if p.SolvedAt == "" {
+			continue
+		}
+		solved++
+		text := q.Text
+		if i := strings.Index(text, " Answer guidance:"); i >= 0 {
+			text = text[:i]
+		}
+		runes := []rune(strings.TrimSpace(text))
+		if len(runes) > 110 {
+			text = string(runes[:110]) + "…"
+		}
+		rows = append(rows, solvedRow{
+			num:    q.Number,
+			text:   text,
+			points: strconv.Itoa(p.Points),
+			bonus:  strconv.Itoa(p.Bonus),
+			hints:  p.HintsUsed,
+			date:   p.SolvedAt,
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		a, _ := strconv.Atoi(rows[i].num)
+		b, _ := strconv.Atoi(rows[j].num)
+		return a < b
+	})
+
+	var b strings.Builder
+	b.WriteString("## Capture the Flag (BOTSv3)\n\n")
+	b.WriteString("| Metric | Value |\n| --- | --- |\n")
+	fmt.Fprintf(&b, "| Questions | %d |\n", len(cfg.Questions))
+	fmt.Fprintf(&b, "| Max points | %d |\n", maxScore)
+	fmt.Fprintf(&b, "| Points earned | %d |\n", earned)
+	fmt.Fprintf(&b, "| Solved | %d |\n", solved)
+	fmt.Fprintf(&b, "| Points spent on hints | %d |\n\n", hintSpent)
+	b.WriteString("### Solved questions\n\n")
+	if len(rows) == 0 {
+		b.WriteString("No flags submitted yet.\n\n")
+	} else {
+		b.WriteString("| # | Question | Points | Bonus | Hints | Solved |\n")
+		b.WriteString("| --- | --- | ---: | ---: | ---: | --- |\n")
+		for _, r := range rows {
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %d | %s |\n",
+				r.num, escapeCell(r.text), r.points, r.bonus, r.hints, r.date)
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("### Question bank coverage\n\n")
+	topics := []struct {
+		name string
+		keys []string
+	}{
+		{"AWS / CloudTrail / S3 / IAM", []string{"aws", "cloudtrail", "s3", "ec2", "iam"}},
+		{"Email / phishing", []string{"email", "phish", "mail"}},
+		{"Web / HTTP", []string{"web", "http", "url", "www"}},
+		{"Windows / processes / registry", []string{"windows", "process", "registry", "powershell"}},
+		{"DNS / network", []string{"dns", "network", "pcap"}},
+	}
+	b.WriteString("| Topic family | Questions |\n| --- | ---: |\n")
+	for _, t := range topics {
+		n := 0
+		for _, q := range cfg.Questions {
+			low := strings.ToLower(q.Text)
+			for _, k := range t.keys {
+				if strings.Contains(low, k) {
+					n++
+					break
+				}
+			}
+		}
+		fmt.Fprintf(&b, "| %s | %d |\n", t.name, n)
+	}
+	b.WriteString("\n")
+	return b.String()
+}
+
+func readProgress(dir string) ctfProgress {
+	b, err := os.ReadFile(filepath.Join(dir, ".ctf"))
+	if err != nil {
+		return ctfProgress{}
+	}
+	var p ctfProgress
+	if json.Unmarshal(b, &p) != nil {
+		return ctfProgress{}
+	}
+	return p
+}
+
+func collectAssignments(ticketsDir string) ([]assignment, error) {
+	dirs, err := filepath.Glob(filepath.Join(ticketsDir, "level-0?", "*"))
+	if err != nil {
+		return nil, err
+	}
+	var out []assignment
+	for _, dir := range dirs {
+		info, err := os.Stat(dir)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		key := filepath.ToSlash(strings.TrimPrefix(dir, ticketsDir+string(filepath.Separator)))
+		a := assignment{Key: key, Dir: dir, Status: "open"}
+		p1, p2 := readTicketParts(dir)
+		meta := parseAssignmentMeta(p1)
+		a.ID, a.Title, a.Level, a.Category, a.QueryFile = meta[0], meta[1], meta[2], meta[3], meta[4]
+		if b, err := os.ReadFile(filepath.Join(dir, ".status")); err == nil {
+			var st statusFile
+			if json.Unmarshal(b, &st) == nil {
+				switch st.Status {
+				case "submitted", "reviewed":
+					a.Status, a.Submitted = "closed", st.Submitted
+				case "draft", "closed":
+					a.Status, a.Submitted = st.Status, st.Submitted
+				}
+			}
+		}
+		if p2 != "" {
+			a.ReportExists = true
+		} else if _, err := os.Stat(filepath.Join(dir, "report.md")); err == nil {
+			a.ReportExists = true
+		}
+		if spls, err := filepath.Glob(filepath.Join(dir, "*.spl")); err == nil {
+			sort.Strings(spls)
+			a.SplFiles = append(a.SplFiles, spls...)
+		}
+		if shots, err := filepath.Glob(filepath.Join(dir, "screenshots", "*")); err == nil {
+			sort.Strings(shots)
+			for _, s := range shots {
+				a.Screenshots = append(a.Screenshots, filepath.Base(s))
+			}
+		}
+		out = append(out, a)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out, nil
+}
+
+// readTicketParts mirrors the app's support for both split (assignment.md +
+// report.md) and legacy combined (report.md with PART 1 + PART 2) tickets.
+func readTicketParts(dir string) (p1, p2 string) {
+	assignRaw, assignErr := readOptional(filepath.Join(dir, "assignment.md"))
+	reportRaw, reportErr := readOptional(filepath.Join(dir, "report.md"))
+	hasAssign, hasReport := assignErr == nil, reportErr == nil
+	switch {
+	case hasAssign:
+		p1 = strings.TrimSpace(assignRaw)
+		if hasReport {
+			if idx := strings.Index(reportRaw, "# PART 2"); idx >= 0 {
+				p2 = reportRaw[idx:]
+			} else {
+				p2 = reportRaw
+			}
+		}
+	case hasReport:
+		if idx := strings.Index(reportRaw, "# PART 2"); idx >= 0 {
+			p1 = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(reportRaw[:idx]), "-"))
+			p2 = reportRaw[idx:]
+		} else {
+			p1 = reportRaw
+		}
+	}
+	return p1, p2
+}
+
+func parseAssignmentMeta(p1 string) [5]string {
+	var out [5]string
+	vals := map[string]string{}
+	for _, ln := range strings.Split(p1, "\n") {
+		ln = strings.TrimSpace(ln)
+		if !strings.HasPrefix(ln, "|") || !strings.HasSuffix(ln, "|") {
+			continue
+		}
+		cells := strings.Split(ln, "|")
+		if len(cells) < 3 {
+			continue
+		}
+		k := strings.TrimSpace(cells[1])
+		v := strings.Trim(strings.TrimSpace(cells[2]), "` ")
+		vals[k] = v
+	}
+	get := func(keys ...string) string {
+		for _, k := range keys {
+			if vals[k] != "" {
+				return vals[k]
+			}
+		}
+		return ""
+	}
+	out[0] = get("Assignment ID", "Incident ID")
+	out[1] = get("Assignment Title", "Incident Title", "Title")
+	out[2] = get("Level")
+	out[3] = get("Category")
+	out[4] = get("Query File")
+	return out
+}
+
+func splBody(files []string) string {
+	var parts []string
+	for _, path := range files {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		s := strings.TrimSpace(string(b))
+		if s == "" {
+			continue
+		}
+		if len(files) > 1 {
+			s = "--- Query " + strconv.Itoa(len(parts)+1) + " ---\n" + s
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func escapeCell(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(s), "|", "\\|"), "\n", " ")
+}
