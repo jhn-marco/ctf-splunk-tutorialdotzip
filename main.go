@@ -29,6 +29,7 @@ var (
 	ticketsRepo    string // absolute path to git repo root containing ticketsDir; empty disables auto-commit
 	ticketsRepoErr string
 	gitMu          sync.Mutex
+	ctfContent     *ctfBank // read-only BOTSv3 CTF questions/answers/hints loaded at startup
 )
 
 var levelNames = map[string]string{"1": "spl fundamentals", "2": "data analysis", "3": "intermediate spl", "4": "advanced spl", "5": "production simulations"}
@@ -47,7 +48,7 @@ var secs = []sec{
 }
 
 var (
-	keyRe   = regexp.MustCompile(`^level-0[1-5]/[a-z0-9][a-z0-9-]*$`)
+	keyRe   = regexp.MustCompile(`^(level-0[1-5]/[a-z0-9][a-z0-9-]*|ctf/q[0-9]+)$`)
 	part2Re = regexp.MustCompile(`(?m)^#\s*PART 2`)
 	rowRe   = regexp.MustCompile("^\\|\\s*(.+?)\\s*\\|\\s*(.+?)\\s*\\|\\s*$")
 	slugRe  = regexp.MustCompile(`[^a-z0-9]+`)
@@ -109,6 +110,13 @@ func readText(path string) (string, bool) {
 
 func reportPath(dir string) string     { return filepath.Join(dir, "report.md") }
 func assignmentPath(dir string) string { return filepath.Join(dir, "assignment.md") }
+
+func removeIfPresent(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
 
 // loadParts returns assignment (part 1) and report (part 2) content.
 // Supports legacy combined report.md files that contain both parts.
@@ -471,6 +479,9 @@ func gitPushAfterCommitLocked() string {
 }
 
 func ticketCommitID(dir, key string) string {
+	if strings.HasPrefix(key, "ctf/") {
+		return "CTF " + strings.TrimPrefix(key, "ctf/q")
+	}
 	// Prefer the ID from assignment/report metadata; fall back to key.
 	if p1, _, ok := loadParts(dir); ok {
 		if m := parseMeta(p1); strings.TrimSpace(m.ID) != "" {
@@ -499,12 +510,19 @@ func load(key string) (dir, p1 string, d map[string]string, ok bool) {
 	}
 	p1, p2, found := loadParts(dir)
 	if !found {
+		if strings.HasPrefix(key, "ctf/") {
+			return dir, "", map[string]string{}, true
+		}
 		return dir, "", nil, false
 	}
 	return dir, p1, parse(p2), true
 }
 
 func api(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/ctf/") {
+		handleCTF(w, r, ctfContent)
+		return
+	}
 	key := r.URL.Query().Get("key")
 	switch r.URL.Path {
 	case "/api/tickets":
@@ -584,6 +602,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, map[string]any{"key": key, "meta": parseMeta(p1), "part1": p1, "data": d, "status": readStatus(dir)}, 200)
 	case "/api/save":
+		if strings.HasPrefix(key, "ctf/") && ctfContent != nil {
+			if d, _, ok := ctfDirOf(ctfContent, strings.TrimPrefix(key, "ctf/q")); ok {
+				_ = ensureCTFDir(d)
+			}
+		}
 		dir, p1, _, ok := load(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
@@ -600,16 +623,36 @@ func api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Save report only; assignment is immutable after import.
-		if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(render(d)), 0o644); err != nil {
-			fail(w, 500, "could not save report")
-			return
+		isCTFKey := strings.HasPrefix(key, "ctf/")
+		reportSaved := hasRealContent(d)
+		if !isCTFKey || reportSaved {
+			if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(render(d)), 0o644); err != nil {
+				fail(w, 500, "could not save report")
+				return
+			}
+		} else {
+			if err := removeIfPresent(filepath.Join(dir, "report.md")); err != nil {
+				fail(w, 500, "could not remove empty report")
+				return
+			}
 		}
 		// Opportunistically migrate legacy combined file to split files.
-		if _, err := os.Stat(filepath.Join(dir, "assignment.md")); err != nil {
-			_ = os.WriteFile(filepath.Join(dir, "assignment.md"), []byte(strings.TrimSpace(p1)+"\n"), 0o644)
+		if !isCTFKey {
+			if _, err := os.Stat(filepath.Join(dir, "assignment.md")); err != nil {
+				_ = os.WriteFile(filepath.Join(dir, "assignment.md"), []byte(strings.TrimSpace(p1)+"\n"), 0o644)
+			}
 		}
 		if v := strings.TrimSpace(d["spl"]); v != "" {
-			os.WriteFile(filepath.Join(dir, queryFile(parseMeta(p1))), []byte(v+"\n"), 0o644)
+			name := "query.spl"
+			if !isCTFKey {
+				name = queryFile(parseMeta(p1))
+			}
+			os.WriteFile(filepath.Join(dir, name), []byte(v+"\n"), 0o644)
+		} else {
+			// Keep CTF folders free of stale empty-query files.
+			if isCTFKey {
+				_ = removeIfPresent(filepath.Join(dir, "query.spl"))
+			}
 		}
 		cleanupOrphanScreenshots(dir, d)
 		startedDraft := false
@@ -619,13 +662,23 @@ func api(w http.ResponseWriter, r *http.Request) {
 			startedDraft = true
 		}
 		resp := map[string]any{"ok": true, "status": st.Status}
+		commitMsg := ""
 		if startedDraft {
-			if warn := gitCommitTicket(dir, ticketCommitID(dir, key)+": draft started"); warn != "" {
+			commitMsg = ticketCommitID(dir, key) + ": draft started"
+		} else if isCTFKey {
+			commitMsg = "CTF " + strings.TrimPrefix(key, "ctf/q") + ": save report"
+		}
+		if commitMsg != "" {
+			if warn := gitCommitTicket(dir, commitMsg); warn != "" {
 				resp["git_warning"] = warn
 			}
 		}
 		js(w, resp, 200)
 	case "/api/status":
+		if strings.HasPrefix(key, "ctf/") {
+			fail(w, 400, "CTF progress is managed through flag submission")
+			return
+		}
 		dir, _, d, ok := load(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
@@ -663,6 +716,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, resp, 200)
 	case "/api/screenshot":
+		if strings.HasPrefix(key, "ctf/") && ctfContent != nil {
+			if d, _, ok := ctfDirOf(ctfContent, strings.TrimPrefix(key, "ctf/q")); ok {
+				_ = ensureCTFDir(d)
+			}
+		}
 		dir, _, _, ok := load(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
@@ -704,7 +762,13 @@ func api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "could not save screenshot")
 			return
 		}
-		js(w, map[string]string{"name": name}, 200)
+		resp := map[string]any{"name": name}
+		if strings.HasPrefix(key, "ctf/") {
+			if warn := gitCommitTicket(dir, "CTF "+strings.TrimPrefix(key, "ctf/q")+": screenshot"); warn != "" {
+				resp["git_warning"] = warn
+			}
+		}
+		js(w, resp, 200)
 	case "/api/screenshot-delete":
 		dir, _, _, ok := load(key)
 		if !ok {
@@ -726,7 +790,13 @@ func api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "could not delete screenshot")
 			return
 		}
-		js(w, map[string]bool{"ok": true}, 200)
+		resp := map[string]any{"ok": true}
+		if strings.HasPrefix(key, "ctf/") {
+			if warn := gitCommitTicket(dir, "CTF "+strings.TrimPrefix(key, "ctf/q")+": remove screenshot"); warn != "" {
+				resp["git_warning"] = warn
+			}
+		}
+		js(w, resp, 200)
 	case "/api/report":
 		_, p1, d, ok := load(key)
 		if !ok {
@@ -737,6 +807,9 @@ func api(w http.ResponseWriter, r *http.Request) {
 		kind := strings.TrimSpace(r.URL.Query().Get("kind"))
 		part2 := strings.TrimSpace(render(d))
 		base := slug(m.ID + " " + m.Title)
+		if strings.HasPrefix(key, "ctf/") {
+			base = "ctf-" + strings.TrimPrefix(key, "ctf/q")
+		}
 		var name, content string
 		switch kind {
 		case "report":
@@ -751,6 +824,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, map[string]string{"name": name, "content": content}, 200)
 	case "/api/delete":
+		if strings.HasPrefix(key, "ctf/") {
+			fail(w, 400, "CTF progress cannot be deleted")
+			return
+		}
 		dir, _, _, ok := load(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
@@ -808,6 +885,15 @@ func main() {
 	} else {
 		log.Printf("Tickets dir: %s", ticketsDir)
 		log.Printf("Tickets git repo: %s", ticketsRepo)
+	}
+
+	if dir, err := resolveCTFContentDir(); err != nil {
+		log.Printf("WARNING: CTF mode disabled: %v", err)
+	} else if bank, err := loadCTFBank(dir); err != nil {
+		log.Printf("WARNING: CTF mode disabled: %v", err)
+	} else {
+		ctfContent = bank
+		log.Printf("CTF content: %s (%d questions, max %d pts)", dir, len(bank.order), bank.maxScore)
 	}
 
 	mux := http.NewServeMux()
