@@ -1,8 +1,7 @@
-package main
+package ticketing
 
 import (
 	"bytes"
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,10 +18,9 @@ import (
 	"sync"
 	"time"
 	"unicode"
-)
 
-//go:embed index.html
-var ui embed.FS
+	"splunk-ticketing/web"
+)
 
 var (
 	ticketsDir     string // absolute path to tickets root (may be a subfolder of a git repo)
@@ -863,18 +861,20 @@ func guard(next http.Handler) http.Handler {
 	})
 }
 
-func main() {
+// Run starts the local ticketing server. Configuration comes from TICKETS_DIR,
+// CTF_CONTENT_DIR, and PORT environment variables.
+func Run() error {
 	var err error
 	ticketsDir, err = resolveTicketsDir()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	info, err := os.Stat(ticketsDir)
 	if err != nil {
-		log.Fatalf("tickets dir %s not found (create it first): %v", ticketsDir, err)
+		return fmt.Errorf("tickets dir %s not found (create it first): %w", ticketsDir, err)
 	}
 	if !info.IsDir() {
-		log.Fatalf("tickets path %s is not a directory", ticketsDir)
+		return fmt.Errorf("tickets path %s is not a directory", ticketsDir)
 	}
 
 	ticketsRepo, err = detectRepoRoot(ticketsDir)
@@ -916,9 +916,8 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
-		b, _ := ui.ReadFile("index.html")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(b)
+		w.Write(web.IndexHTML)
 	})
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -926,5 +925,5 @@ func main() {
 	}
 	addr := "127.0.0.1:" + port
 	log.Printf("Ticketing running at http://%s (tickets: %s)", addr, ticketsDir)
-	log.Fatal(http.ListenAndServe(addr, guard(mux)))
+	return http.ListenAndServe(addr, guard(mux))
 }

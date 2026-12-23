@@ -1,0 +1,8 @@
+# Real BOTSv3 content contains flags and plaintext scenario credentials.
+# Keep it local; use samples/ctf for the public demo bank.
+botsv3content/
+
+# Local config / editor / OS files
+.env
+*.local
+.DS_Store

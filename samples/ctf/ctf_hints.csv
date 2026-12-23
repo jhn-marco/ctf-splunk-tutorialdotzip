@@ -1,0 +1,10 @@
+_key,Hint,HintCost,HintNumber,Number
+,Start by listing the distinct sourcetypes in the index.,10,1,1
+,Look at the sourcetype named demo:siem.,25,2,1
+,The platform name begins with the letter d.,40,3,1
+,Search for events where action=failure.,10,1,100
+,Count the matching events with stats count.,25,2,100
+,The answer is a two-digit number.,40,3,100
+,Use sourcetype=demo:auth as the base search.,10,1,200
+,Look at the values of the user field for analytics access.,25,2,200
+,Search sourcetype=aws:demoaudit.,10,1,300

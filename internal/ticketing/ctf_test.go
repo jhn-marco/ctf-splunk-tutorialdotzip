@@ -1,4 +1,4 @@
-package main
+package ticketing
 
 import (
 	"bytes"
@@ -10,9 +10,19 @@ import (
 	"testing"
 )
 
+func repoPath(parts ...string) string {
+	p := append([]string{"..", ".."}, parts...)
+	return filepath.Join(p...)
+}
+
+func sampleCTFDir(t *testing.T) string {
+	t.Helper()
+	return repoPath("samples", "ctf")
+}
+
 func testCTFBank(t *testing.T) *ctfBank {
 	t.Helper()
-	bank, err := loadCTFBank("botsv3content")
+	bank, err := loadCTFBank(sampleCTFDir(t))
 	if err != nil {
 		t.Fatalf("loadCTFBank: %v", err)
 	}
@@ -21,20 +31,20 @@ func testCTFBank(t *testing.T) *ctfBank {
 
 func TestLoadCTFBank(t *testing.T) {
 	bank := testCTFBank(t)
-	if len(bank.order) != 58 {
-		t.Fatalf("questions = %d, want 58", len(bank.order))
+	if len(bank.order) != 4 {
+		t.Fatalf("questions = %d, want 4", len(bank.order))
 	}
-	if bank.maxScore != 23340 {
-		t.Fatalf("maxScore = %d, want 23340", bank.maxScore)
+	if bank.maxScore != 420 {
+		t.Fatalf("maxScore = %d, want 420", bank.maxScore)
 	}
-	if bank.byNum["1"].Answer != "splunk" || bank.byNum["1"].BasePoints != 50 {
-		t.Fatalf("unexpected Q1: %+v", bank.byNum["1"])
+	if got := bank.byNum["1"]; got == nil || got.Answer != "demo-siem" || got.BasePoints != 100 || got.BonusPoints != 5 {
+		t.Fatalf("unexpected Q1: %+v", got)
 	}
-	if got := bank.byNum["200"].Hints; len(got) != 2 || got[0].Cost != 10 || got[1].Cost != 25 {
-		t.Fatalf("unexpected Q200 hints: %+v", got)
+	if got := bank.byNum["1"].Hints; len(got) != 3 || got[0].Cost != 10 || got[1].Cost != 25 || got[2].Cost != 40 {
+		t.Fatalf("unexpected Q1 hints: %+v", got)
 	}
-	if bank.byNum["207"] != nil {
-		t.Fatal("Q207 should not exist")
+	if bank.byNum["999"] != nil {
+		t.Fatal("Q999 should not exist")
 	}
 }
 
@@ -56,7 +66,7 @@ func TestCTFLifeCycle(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("questions status %d: %s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(rec.Body.String(), "bstoll,btun") || strings.Contains(rec.Body.String(), "Bx8/gTsYC") {
+	if strings.Contains(rec.Body.String(), "ademo,bdemo") {
 		t.Fatal("answers leaked in /api/ctf/questions")
 	}
 	var list struct {
@@ -66,12 +76,12 @@ func TestCTFLifeCycle(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Questions) != 58 || list.Score["max"] != 23340 || list.Score["earned"] != 0 {
+	if len(list.Questions) != 4 || list.Score["max"] != 420 || list.Score["earned"] != 0 {
 		t.Fatalf("unexpected list/score: %d %+v", len(list.Questions), list.Score)
 	}
 
 	rec = call("GET", "/api/ctf/question?n=200", "")
-	if rec.Code != 200 || strings.Contains(rec.Body.String(), "bstoll,btun") {
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "ademo,bdemo") {
 		t.Fatalf("question leak/status: %d %s", rec.Code, rec.Body.String())
 	}
 
@@ -94,13 +104,13 @@ func TestCTFLifeCycle(t *testing.T) {
 	}
 
 	// Exact match: case-insensitive guesses are rejected.
-	rec = call("POST", "/api/ctf/flag?n=200", `{"flag":"BSTOLL,BTUN,SPLUNK_ACCESS,WEB_ADMIN"}`)
+	rec = call("POST", "/api/ctf/flag?n=200", `{"flag":"ADEMOBDEMO"}`)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"correct":false`) {
 		t.Fatalf("expected incorrect flag: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// Report is optional: the correct flag solves even with no report saved.
-	rec = call("POST", "/api/ctf/flag?n=200", `{"flag":"bstoll,btun,splunk_access,web_admin"}`)
+	rec = call("POST", "/api/ctf/flag?n=200", `{"flag":"ademo,bdemo"}`)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"correct":true`) {
 		t.Fatalf("expected correct flag: %d %s", rec.Code, rec.Body.String())
 	}
@@ -117,7 +127,7 @@ func TestCTFLifeCycle(t *testing.T) {
 	}
 
 	// Locked after solve; bypass endpoints are blocked.
-	if rec := call("POST", "/api/ctf/flag?n=200", `{"flag":"bstoll,btun,splunk_access,web_admin"}`); rec.Code != 409 {
+	if rec := call("POST", "/api/ctf/flag?n=200", `{"flag":"ademo,bdemo"}`); rec.Code != 409 {
 		t.Fatalf("expected 409 on re-solve: %d", rec.Code)
 	}
 	if rec := call("POST", "/api/status?key=ctf/q200", `{"status":"draft"}`); rec.Code != 400 {
@@ -136,7 +146,18 @@ func TestExactFlagForEveryQuestion(t *testing.T) {
 	defer func() { ticketsDir, ticketsRepo, ctfContent = oldDir, oldRepo, oldCTF }()
 	ticketsDir = t.TempDir()
 	ticketsRepo = ""
-	ctfContent = testCTFBank(t)
+
+	// Sweep the full 58-question BOTSv3 bank when the local CSVs are present,
+	// otherwise exercise the checked-in sample bank.
+	dir := sampleCTFDir(t)
+	if real := repoPath("botsv3content"); func() bool { _, err := os.Stat(real); return err == nil }() {
+		dir = real
+	}
+	bank, err := loadCTFBank(dir)
+	if err != nil {
+		t.Fatalf("loadCTFBank(%s): %v", dir, err)
+	}
+	ctfContent = bank
 
 	data := map[string]string{
 		"obj": "Objective", "spl": "index=botsv3", "expl": "Base search",
@@ -204,7 +225,7 @@ func TestCTFOptionalReportBonus(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(ticketsDir, "ctf", "q1", "report.md")); !os.IsNotExist(err) {
 		t.Fatalf("empty report.md was created: %v", err)
 	}
-	if got := solve("1"); got.Points != 50 || got.Bonus != 0 {
+	if got := solve("1"); got.Points != 100 || got.Bonus != 0 {
 		t.Fatalf("no report: %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(ticketsDir, "ctf", "q1", "report.md")); !os.IsNotExist(err) {
@@ -212,31 +233,31 @@ func TestCTFOptionalReportBonus(t *testing.T) {
 	}
 
 	// SPL query alone earns the technique bonus.
-	b, _ := json.Marshal(map[string]string{"spl": "index=botsv3 | head"})
-	if rec := call("POST", "/api/save?key=ctf/q201", string(b)); rec.Code != 200 {
-		t.Fatalf("save q201: %d %s", rec.Code, rec.Body.String())
+	b, _ := json.Marshal(map[string]string{"spl": "index=demo | head"})
+	if rec := call("POST", "/api/save?key=ctf/q100", string(b)); rec.Code != 200 {
+		t.Fatalf("save q100: %d %s", rec.Code, rec.Body.String())
 	}
-	if got := solve("201"); got.Points != ctfContent.byNum["201"].BasePoints+5 || got.Bonus != 5 {
-		t.Fatalf("spl bonus q201: %+v", got)
+	if got := solve("100"); got.Points != ctfContent.byNum["100"].BasePoints+5 || got.Bonus != 5 {
+		t.Fatalf("spl bonus q100: %+v", got)
 	}
 
 	// Technique explanation alone (no SPL, screenshots, findings, or recommendations) also earns the bonus.
-	b, _ = json.Marshal(map[string]string{"expl": "Searched CloudTrail for the unique username."})
-	if rec := call("POST", "/api/save?key=ctf/q202", string(b)); rec.Code != 200 {
-		t.Fatalf("save q202: %d %s", rec.Code, rec.Body.String())
+	b, _ = json.Marshal(map[string]string{"expl": "Searched auth events for the analytics service."})
+	if rec := call("POST", "/api/save?key=ctf/q200", string(b)); rec.Code != 200 {
+		t.Fatalf("save q200: %d %s", rec.Code, rec.Body.String())
 	}
-	if got := solve("202"); got.Points != ctfContent.byNum["202"].BasePoints+5 || got.Bonus != 5 {
-		t.Fatalf("expl bonus q202: %+v", got)
+	if got := solve("200"); got.Points != ctfContent.byNum["200"].BasePoints+5 || got.Bonus != 5 {
+		t.Fatalf("expl bonus q200: %+v", got)
 	}
 
 	// Purchasing a hint reports the current potential including the bonus eligibility.
-	b, _ = json.Marshal(map[string]string{"spl": "index=botsv3"})
-	if rec := call("POST", "/api/save?key=ctf/q203", string(b)); rec.Code != 200 {
-		t.Fatalf("save q203: %d %s", rec.Code, rec.Body.String())
+	b, _ = json.Marshal(map[string]string{"spl": "index=demo sourcetype=aws:demoaudit"})
+	if rec := call("POST", "/api/save?key=ctf/q300", string(b)); rec.Code != 200 {
+		t.Fatalf("save q300: %d %s", rec.Code, rec.Body.String())
 	}
-	rec := call("POST", "/api/ctf/hint?n=203", "")
+	rec := call("POST", "/api/ctf/hint?n=300", "")
 	if rec.Code != 200 {
-		t.Fatalf("hint q203: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("hint q300: %d %s", rec.Code, rec.Body.String())
 	}
 	var h struct {
 		Cost      int `json:"cost"`
@@ -245,12 +266,12 @@ func TestCTFOptionalReportBonus(t *testing.T) {
 	if err := json.NewDecoder(bytes.NewReader(rec.Body.Bytes())).Decode(&h); err != nil {
 		t.Fatal(err)
 	}
-	want := ctfContent.byNum["203"].BasePoints - h.Cost + 5
+	want := ctfContent.byNum["300"].BasePoints - h.Cost + 5
 	if h.Potential != want {
 		t.Fatalf("potential = %d, want %d", h.Potential, want)
 	}
-	if got := solve("203"); got.Points != want || got.Bonus != 5 {
-		t.Fatalf("hint + bonus q203: %+v", got)
+	if got := solve("300"); got.Points != want || got.Bonus != 5 {
+		t.Fatalf("hint + bonus q300: %+v", got)
 	}
 }
 
@@ -273,11 +294,11 @@ func TestCTFReset(t *testing.T) {
 	if rec := call("POST", "/api/ctf/hint?n=200", ""); rec.Code != 200 {
 		t.Fatalf("hint: %d %s", rec.Code, rec.Body.String())
 	}
-	b, _ := json.Marshal(map[string]string{"spl": "index=botsv3 sourcetype=aws:cloudtrail"})
+	b, _ := json.Marshal(map[string]string{"spl": "index=demo sourcetype=demo:auth"})
 	if rec := call("POST", "/api/save?key=ctf/q200", string(b)); rec.Code != 200 {
 		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := call("POST", "/api/ctf/flag?n=200", `{"flag":"bstoll,btun,splunk_access,web_admin"}`); rec.Code != 200 {
+	if rec := call("POST", "/api/ctf/flag?n=200", `{"flag":"ademo,bdemo"}`); rec.Code != 200 {
 		t.Fatalf("solve: %d %s", rec.Code, rec.Body.String())
 	}
 	if got := ctfScore(ctfContent)["earned"]; got != 95 {
@@ -285,7 +306,7 @@ func TestCTFReset(t *testing.T) {
 	}
 
 	rec := call("POST", "/api/ctf/reset?n=200", "")
-	if rec.Code != 200 || strings.Contains(rec.Body.String(), "bstoll,btun") {
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "ademo,bdemo") {
 		t.Fatalf("reset status/leak: %d %s", rec.Code, rec.Body.String())
 	}
 	var reset struct {
@@ -307,7 +328,7 @@ func TestCTFReset(t *testing.T) {
 	}
 
 	// Fresh solve awards base points only (no bonus, no hints).
-	fresh := call("POST", "/api/ctf/flag?n=200", `{"flag":"bstoll,btun,splunk_access,web_admin"}`)
+	fresh := call("POST", "/api/ctf/flag?n=200", `{"flag":"ademo,bdemo"}`)
 	if fresh.Code != 200 || !strings.Contains(fresh.Body.String(), `"points":100`) {
 		t.Fatalf("fresh solve: %d %s", fresh.Code, fresh.Body.String())
 	}

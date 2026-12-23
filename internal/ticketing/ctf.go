@@ -1,4 +1,4 @@
-package main
+package ticketing
 
 import (
 	"encoding/csv"
@@ -202,9 +202,9 @@ func resolveCTFContentDir() (string, error) {
 		}
 		candidates = append(candidates, v)
 	} else {
-		candidates = append(candidates, "botsv3content")
+		candidates = append(candidates, "botsv3content", "samples/ctf")
 		if root := detectCodeRepoRoot(); root != "" {
-			candidates = append(candidates, filepath.Join(root, "botsv3content"))
+			candidates = append(candidates, filepath.Join(root, "botsv3content"), filepath.Join(root, "samples", "ctf"))
 		}
 	}
 	for _, c := range candidates {
