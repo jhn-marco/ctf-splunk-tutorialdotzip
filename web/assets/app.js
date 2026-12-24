@@ -1,0 +1,156 @@
+async function setMode(m) {
+  mode = m;
+  try { localStorage.setItem('spl-ticketing.mode.v1', m); } catch (e) { /* keep in-memory only */ }
+  document.querySelectorAll('[data-mode]').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === m));
+  $('assignTools').style.display = m === 'assignments' ? '' : 'none';
+  $('ctfScore').style.display = m === 'ctf' ? '' : 'none';
+  $('search').placeholder = m === 'ctf' ? 'Find question...' : 'Find assignment...';
+  $('search').value = '';
+  currentKey = null;
+  currentTicket = null;
+  ctfCurrent = null;
+  locked = false;
+  clearGitWarning();
+  showEmpty();
+  applyCTFReportVisibility();
+  if (m === 'ctf') await loadCTF();
+  else renderList();
+}
+function renderList() {
+  if (mode === 'ctf') { renderCTFList(); return; }
+  updateCounts();
+  const rows = filteredTickets();
+  if (!rows.length) {
+    const emptyText = tickets.length
+      ? ({ open:'No open tickets. Import an assignment (Part 1) to start.', draft:'No draft tickets. Start writing a ticket to see it here.', closed:'No closed tickets. Submit a draft to see it here.' }[activeTab] || 'No assignments match this filter.')
+      : 'No assignments yet. Import an assignment (Part 1) markdown file to begin.';
+    $('list').innerHTML = `<div class="empty-list">${emptyText}</div>`;
+    return;
+  }
+  const groups = [];
+  const byLevel = new Map();
+  rows.forEach(t => {
+    const level = t.level || 'Uncategorized';
+    if (!byLevel.has(level)) { const g = { level, items: [] }; byLevel.set(level, g); groups.push(g); }
+    byLevel.get(level).items.push(t);
+  });
+  let html = '';
+  groups.forEach(g => {
+    const collapsed = collapsedLevels.has(g.level);
+    const panelId = 'group-' + g.level.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    html += `<div class="group">
+      <button type="button" class="group-toggle" data-level-toggle="${esc(g.level)}" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="${esc(panelId)}" title="${esc(g.level)}">
+        <span class="group-chevron" aria-hidden="true">${collapsed ? '▸' : '▾'}</span>
+        <span class="group-name">${esc(g.level)}</span>
+        <span class="group-count">${g.items.length}</span>
+      </button>
+      <div class="group-items" id="${esc(panelId)}" ${collapsed ? 'hidden' : ''}>`;
+    g.items.forEach(t => {
+      const meta = [t.status === 'closed' ? `Closed${t.submitted ? ` · ${fmtDate(t.submitted)}` : ''}` : t.category].filter(Boolean).join(' · ');
+      html += `
+        <button type="button" class="nav-item ${t.key === currentKey ? 'selected' : ''}" data-key="${esc(t.key)}" title="${esc((t.id || 'Assignment') + ' — ' + (t.title || 'Untitled assignment'))}">
+          <span class="nav-status ${esc(t.status || 'open')}" aria-hidden="true"></span>
+          <div class="nav-main">
+            <span class="nav-id">${esc(t.id || 'Assignment')}</span>
+            <span class="nav-title" title="${esc(t.title || 'Untitled assignment')}">${esc(t.title || 'Untitled assignment')}</span>
+            <span class="nav-meta">${esc(meta || statusLabel(t.status))}</span>
+          </div>
+        </button>`;
+    });
+    html += `</div></div>`;
+  });
+  $('list').innerHTML = html;
+  $('list').querySelectorAll('[data-level-toggle]').forEach(btn => btn.addEventListener('click', () => {
+    const level = btn.dataset.levelToggle;
+    const collapsed = collapsedLevels.has(level);
+    setLevelCollapsed(level, !collapsed);
+    renderList();
+  }));
+  $('list').querySelectorAll('[data-key]').forEach(btn => btn.addEventListener('click', async () => {
+    const key = btn.dataset.key;
+    if (key === currentKey) { await closeTicket(); return; }
+    if (mode === 'ctf') await openCTFQuestion(key.replace(/^ctf\/q/, ''));
+    else await openTicket(key);
+  }));
+}
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('[data-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+  renderList();
+}
+async function refresh(selectKey) {
+  tickets = await api('/api/tickets');
+  renderList();
+  if (selectKey) await openTicket(selectKey);
+  else if (currentKey) {
+    const exists = tickets.find(t => t.key === currentKey);
+    if (!exists) { currentKey = null; currentTicket = null; showEmpty(); }
+    else renderList();
+  }
+}
+$('sidebarToggle').addEventListener('click', () => {
+  const collapsed = document.querySelector('.app').classList.toggle('sidebar-collapsed');
+  const btn = $('sidebarToggle');
+  btn.textContent = collapsed ? '›' : '‹';
+  btn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Minimize sidebar');
+  btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  btn.title = collapsed ? 'Expand sidebar' : 'Minimize sidebar';
+});
+
+$('importBtn').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const result = await api('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: await file.text()
+    });
+    await refresh();
+    setTab('open');
+    await openTicket(result.key);
+    if (result.git_warning) showGitWarning(result.git_warning);
+    toast(result.existed ? 'Assignment already existed; opened it.' : 'Assignment imported.', 'ok');
+  } catch (err) {
+    showError(err.message || 'Import failed.');
+  }
+});
+
+$('search').addEventListener('input', renderList);
+document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
+document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+$('submitBtn').addEventListener('click', submitTicket);
+$('reopenBtn').addEventListener('click', reopenTicket);
+$('copyBtn').addEventListener('click', copyReport);
+$('downloadBtn').addEventListener('click', downloadReport);
+$('deleteBtn').addEventListener('click', deleteTicket);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    $('search').focus();
+    $('search').select();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'textarea' || tag === 'input') {
+      e.preventDefault();
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      saveNow().then(ok => { if (ok) toast('Saved.', 'ok'); });
+    }
+  }
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if (saveTimer) {
+    flushSave();
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+refresh().then(() => setMode(mode)).then(() => {
+  if (mode === 'assignments') setTab(tickets.some(t => t.status === 'draft') ? 'draft' : 'open');
+}).catch(e => showError(e.message));

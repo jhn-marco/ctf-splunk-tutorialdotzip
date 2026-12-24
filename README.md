@@ -9,7 +9,7 @@ cmd/ticketing/        application entrypoint
 cmd/writeup/          one-off write-up regeneration CLI
 internal/ticketing/   HTTP API, report parser, Git automation, CTF engine + tests
 internal/writeup/     auto-generates docs write-ups from tickets and CTF progress
-web/                  embedded single-page UI (index.html)
+web/                  embedded single-page UI (index.html + assets/)
 docs/                 generated write-ups, templates, architecture notes
 samples/ctf/          synthetic, publish-safe demo question bank
 tickets/              investigation tickets (level-01..05) and CTF progress (ctf/)

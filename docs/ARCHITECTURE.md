@@ -3,11 +3,16 @@
 ## Components
 
 - `cmd/ticketing/main.go` — thin entrypoint calling `internal/ticketing.Run()`.
-- `internal/ticketing/server.go` — HTTP API (`/api/*`, `/files/*`), markdown report parser, filesystem ticket store, status state machine, screenshot dedupe/cleanup, and Git auto-commit/push.
-- `internal/ticketing/ctf.go` — CSV bank loader, hint/scoring logic, and `/api/ctf/*` endpoints.
+- `internal/ticketing/server.go` — process startup, configuration, and HTTP route wiring for the UI, embedded assets, screenshot files, and API.
+- `internal/ticketing/api.go` — `/api/*` assignment handlers and localhost/CSRF guard.
+- `internal/ticketing/report.go` — block-based report model, legacy markdown parsing/rendering, and screenshot-reference cleanup helpers.
+- `internal/ticketing/store.go` — filesystem ticket store, metadata parsing, status normalization, and ticket loading.
+- `internal/ticketing/git.go` — Git auto-commit/push automation and write-up refresh hooks.
+- `internal/ticketing/ctf_bank.go` / `ctf_api.go` — CTF CSV bank loading, hint/scoring logic, and `/api/ctf/*` endpoints.
 - `internal/writeup/writeup.go` — regenerates `docs/WRITEUP.md` (assignments) and `docs/CTF_WRITEUP.md` (CTF) from ticket files and non-sensitive question metadata; receives no answers or hint text.
 - `cmd/writeup/main.go` — standalone CLI to regenerate both write-ups on demand.
-- `web/embed.go` — embeds `web/index.html` into the binary with `go:embed`, so the app is a single self-contained Go binary with no external dependencies.
+- `web/embed.go` — embeds `web/index.html` and `web/assets/*` into the binary with `go:embed`, so the app is a single self-contained Go binary with no external dependencies.
+- `web/index.html` + `web/assets/` — HTML shell, stylesheet, and small classic scripts grouped by concern (`core.js`, `report.js`, `screenshots.js`, `ctf.js`, `tickets.js`, `app.js`).
 - `samples/ctf/` — synthetic CSV bank with fake flags for public demos and tests.
 
 ## Request flow
@@ -15,7 +20,8 @@
 ```text
 Browser (localhost only, X-Requested-With guard)
    │
-   ├── GET  /                     → embedded UI
+   ├── GET  /                     → embedded UI shell
+   ├── GET  /assets/*             → embedded CSS/JS assets
    ├── GET  /api/tickets          → scan tickets/level-0?/*
    ├── POST /api/import|save|status|screenshot|report|delete
    ├── GET  /files/<level>/<id>/screenshots/<nn.ext>
