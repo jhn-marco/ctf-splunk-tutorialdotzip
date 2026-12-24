@@ -1,4 +1,5 @@
 function updateCounts() {
+  $('count-all').textContent = tickets.length;
   $('count-open').textContent = tickets.filter(t => (t.status || 'open') === 'open').length;
   $('count-draft').textContent = tickets.filter(t => t.status === 'draft').length;
   $('count-closed').textContent = tickets.filter(t => t.status === 'closed').length;
@@ -6,7 +7,7 @@ function updateCounts() {
 function filteredTickets() {
   const q = $('search').value.trim().toLowerCase();
   return tickets
-    .filter(t => activeTab === 'open' ? (t.status || 'open') === 'open' : t.status === activeTab)
+    .filter(t => activeTab === 'all' ? true : activeTab === 'open' ? (t.status || 'open') === 'open' : t.status === activeTab)
     .filter(t => !q || [t.id, t.title, t.level, t.category].join(' ').toLowerCase().includes(q));
 }
 function showEmpty() {

@@ -53,8 +53,6 @@ var deepDiveNotes = map[string]string{
 	"A12": "Extracts username and source IP from raw SSH text with `rex`, validates extraction completeness with `isnull`, and ranks the top offending IPs.",
 }
 
-var deepDiveOrder = []string{"A01", "A05", "A09", "A12"}
-
 type statusFile struct {
 	Status    string `json:"status"`
 	Submitted string `json:"submitted,omitempty"`
@@ -185,31 +183,119 @@ func renderAssignments(cfg Config) (string, error) {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n",
 			a.ID, escapeCell(title), escapeCell(a.Level), a.Status, a.Submitted, q, r)
 	}
-	b.WriteString("\n## Selected investigation deep dives\n\n")
-	byID := map[string]*assignment{}
-	for i := range assignments {
-		byID[strings.ToUpper(assignments[i].ID)] = &assignments[i]
-	}
-	for _, id := range deepDiveOrder {
-		a := byID[id]
-		if a == nil {
-			continue
-		}
+	b.WriteString("\n## Investigation deep dives\n\n")
+	for _, a := range assignments {
 		title := a.Title
 		if title == "" {
 			title = a.ID
 		}
-		fmt.Fprintf(&b, "### %s — %s\n\n%s\n\n", a.ID, title, deepDiveNotes[id])
+		fmt.Fprintf(&b, "### %s — %s\n\n", a.ID, title)
+		statusLine := "**Status:** " + a.Status
+		if a.Submitted != "" {
+			statusLine += " · submitted " + a.Submitted
+		}
+		if a.ReportExists {
+			statusLine += fmt.Sprintf(" · [Report](%s)", link(a.Key+"/report.md"))
+		}
+		b.WriteString(statusLine + "\n\n")
+		b.WriteString(deepDiveNote(a) + "\n\n")
 		query := splBody(a.SplFiles)
 		if query == "" {
 			query = "# Query not saved for this ticket"
 		}
-		b.WriteString("```spl\n" + query + "\n```\n\n")
+		fence := codeFence(query)
+		b.WriteString(fence + "spl\n" + query + "\n" + fence + "\n\n")
 		if len(a.Screenshots) > 0 {
 			fmt.Fprintf(&b, "Evidence: ![%s search results](%s)\n\n", a.ID, link(a.Key+"/screenshots/"+a.Screenshots[0]))
+		} else {
+			b.WriteString("Evidence: no screenshot attached yet.\n\n")
 		}
 	}
 	return b.String(), nil
+}
+
+// codeFence returns a backtick fence long enough to wrap body even when a
+// saved query file already contains nested markdown code fences.
+func codeFence(body string) string {
+	longest, run := 0, 0
+	for _, r := range body {
+		if r == '`' {
+			run++
+			if run > longest {
+				longest = run
+			}
+		} else {
+			run = 0
+		}
+	}
+	n := longest + 1
+	if n < 3 {
+		n = 3
+	}
+	return strings.Repeat("`", n)
+}
+
+// deepDiveNote returns the curated note for key assignments or derives a
+// short summary from the ticket report so every assignment gets a deep dive.
+func deepDiveNote(a assignment) string {
+	if note := deepDiveNotes[strings.ToUpper(strings.TrimSpace(a.ID))]; note != "" {
+		return note
+	}
+	_, p2 := readTicketParts(a.Dir)
+	for _, heading := range []string{"Investigation Objective", "Findings and Conclusion"} {
+		if s := cleanSummary(extractSection(p2, heading)); s != "" {
+			return s
+		}
+	}
+	if a.Status == "draft" {
+		return "Draft assignment — the investigation report is still in progress."
+	}
+	if cat := strings.TrimSpace(a.Category); cat != "" {
+		return fmt.Sprintf("%s investigation — see the saved SPL and report for details.", cat)
+	}
+	return "See the saved SPL and report for the investigation details."
+}
+
+// extractSection returns the body under the first markdown heading containing
+// name, stopping at the next heading.
+func extractSection(body, name string) string {
+	var out []string
+	inSection := false
+	for _, raw := range strings.Split(body, "\n") {
+		line := strings.TrimSpace(raw)
+		if strings.HasPrefix(line, "#") {
+			heading := strings.TrimSpace(strings.TrimLeft(line, "#"))
+			if strings.Contains(strings.ToLower(heading), strings.ToLower(name)) {
+				inSection = true
+				out = out[:0]
+				continue
+			}
+			if inSection {
+				break
+			}
+			continue
+		}
+		if inSection && line != "" {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func cleanSummary(s string) string {
+	s = strings.TrimSpace(s)
+	for _, prefix := range []string{"- ", "* ", "• "} {
+		s = strings.TrimPrefix(s, prefix)
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	if s == "" || (strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]")) {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) > 240 {
+		s = strings.TrimSpace(string(r[:239])) + "…"
+	}
+	return s
 }
 
 func renderCTF(cfg Config) string {
@@ -480,12 +566,21 @@ func splBody(files []string) string {
 		if s == "" {
 			continue
 		}
+		s = trimTrailingWhitespace(s)
 		if len(files) > 1 {
 			s = "--- Query " + strconv.Itoa(len(parts)+1) + " ---\n" + s
 		}
 		parts = append(parts, s)
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+func trimTrailingWhitespace(s string) string {
+	lines := strings.Split(s, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t\r")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func escapeCell(s string) string {

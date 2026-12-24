@@ -62,7 +62,7 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 
 Two portfolio write-ups are regenerated on every ticket action and committed with the change:
 
-- `docs/WRITEUP.md` — assignment progress + selected SPL deep dives.
+- `docs/WRITEUP.md` — assignment progress + a deep dive for every assignment.
 - `docs/CTF_WRITEUP.md` — CTF scoreboard, solved notes, hint investment.
 
 They are derived from current state (no answers/hint text). Edit framing in `docs/templates/` (`writeup-intro.md`, `writeup-outro.md`, `ctf-writeup-intro.md`, `ctf-writeup-outro.md`); the generator only replaces the marked auto section. Manual regen: `go run ./cmd/writeup`.

@@ -11,7 +11,7 @@ const BLOCK_PRESETS = [
   { type:'custom', label:'Custom markdown section', heading:'Custom section' }
 ];
 let tickets = [];
-let activeTab = 'open';
+let activeTab = 'all';
 let currentKey = null;
 let currentTicket = null;
 let mode = localStorage.getItem('spl-ticketing.mode.v1') === 'ctf' ? 'ctf' : 'assignments';
@@ -127,10 +127,13 @@ function md(src) {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    if (line.startsWith('```')) {
+    const fenceMatch = line.match(/^(`{3,})/);
+    if (fenceMatch) {
+      const fence = fenceMatch[1];
+      const closeRe = new RegExp('^`{' + fence.length + ',}\\s*$');
       const code = [];
       i++;
-      while (i < lines.length && !lines[i].startsWith('```')) { code.push(lines[i]); i++; }
+      while (i < lines.length && !closeRe.test(lines[i])) { code.push(lines[i]); i++; }
       if (i < lines.length) i++;
       html += '<pre><code>' + esc(code.join('\n')) + '</code></pre>';
       continue;
