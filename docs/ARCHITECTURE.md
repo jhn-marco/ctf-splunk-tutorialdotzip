@@ -10,7 +10,7 @@
 - `internal/ticketing/git.go` — Git auto-commit/push automation and write-up refresh hooks.
 - `internal/ticketing/writeup_api.go` — `/api/writeups` reader exposing the generated `docs/WRITEUP.md` and `docs/CTF_WRITEUP.md` for the in-app viewer.
 - `internal/ticketing/ctf_bank.go` / `ctf_api.go` — CTF CSV bank loading, hint/scoring logic, and `/api/ctf/*` endpoints.
-- `internal/writeup/writeup.go` — regenerates `docs/WRITEUP.md` (assignments) and `docs/CTF_WRITEUP.md` (CTF) from ticket files and non-sensitive question metadata; receives no answers or hint text.
+- `internal/writeup/writeup.go` — regenerates `docs/WRITEUP.md` (assignment progress plus per-assignment deep dives with report narrative and all screenshots) and `docs/CTF_WRITEUP.md` (scoreboard with solved points, hint spend, and available balance) from ticket files and non-sensitive question metadata; receives no answers or hint text.
 - `cmd/writeup/main.go` — standalone CLI to regenerate both write-ups on demand.
 - `web/embed.go` — embeds `web/index.html` and `web/assets/*` into the binary with `go:embed`, so the app is a single self-contained Go binary with no external dependencies.
 - `web/index.html` + `web/assets/` — HTML shell, stylesheet, and small classic scripts grouped by concern (`core.js`, `report.js`, `screenshots.js`, `ctf.js`, `tickets.js`, `app.js`).

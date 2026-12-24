@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -185,33 +186,237 @@ func renderAssignments(cfg Config) (string, error) {
 	}
 	b.WriteString("\n## Investigation deep dives\n\n")
 	for _, a := range assignments {
-		title := a.Title
-		if title == "" {
-			title = a.ID
-		}
-		fmt.Fprintf(&b, "### %s — %s\n\n", a.ID, title)
-		statusLine := "**Status:** " + a.Status
-		if a.Submitted != "" {
-			statusLine += " · submitted " + a.Submitted
-		}
-		if a.ReportExists {
-			statusLine += fmt.Sprintf(" · [Report](%s)", link(a.Key+"/report.md"))
-		}
-		b.WriteString(statusLine + "\n\n")
-		b.WriteString(deepDiveNote(a) + "\n\n")
-		query := splBody(a.SplFiles)
-		if query == "" {
-			query = "# Query not saved for this ticket"
-		}
-		fence := codeFence(query)
-		b.WriteString(fence + "spl\n" + query + "\n" + fence + "\n\n")
-		if len(a.Screenshots) > 0 {
-			fmt.Fprintf(&b, "Evidence: ![%s search results](%s)\n\n", a.ID, link(a.Key+"/screenshots/"+a.Screenshots[0]))
-		} else {
-			b.WriteString("Evidence: no screenshot attached yet.\n\n")
-		}
+		writeAssignmentDeepDive(&b, a)
 	}
 	return b.String(), nil
+}
+
+func writeAssignmentDeepDive(b *strings.Builder, a assignment) {
+	title := a.Title
+	if title == "" {
+		title = a.ID
+	}
+	fmt.Fprintf(b, "### %s — %s\n\n", a.ID, title)
+	statusLine := "**Status:** " + a.Status
+	if a.Submitted != "" {
+		statusLine += " · submitted " + a.Submitted
+	}
+	if a.ReportExists {
+		statusLine += fmt.Sprintf(" · [Report](%s)", link(a.Key+"/report.md"))
+	}
+	b.WriteString(statusLine + "\n\n")
+	b.WriteString(deepDiveNote(a) + "\n\n")
+
+	query := splBody(a.SplFiles)
+	if query == "" {
+		query = "# Query not saved for this ticket"
+	}
+	fence := codeFence(query)
+	b.WriteString("**SPL query**\n\n" + fence + "spl\n" + query + "\n" + fence + "\n\n")
+
+	_, p2 := readTicketParts(a.Dir)
+	sections := parseReportSections(p2)
+	writeReportSubsection(b, "Query explanation", sectionText(sections, "query explanation"))
+	b.WriteString(renderEvidence(a))
+	writeReportSubsection(b, "Findings", sectionText(sections, "findings and conclusion", "findings"))
+	writeReportSubsection(b, "Verdict", sectionText(sections, "verdict"))
+	writeReportSubsection(b, "Explanation", sectionText(sections, "explanation"))
+	writeReportSubsection(b, "Detection limitations", sectionText(sections, "detection limitations"))
+	writeReportSubsection(b, "Recommendations", sectionText(sections, "recommendations"))
+}
+
+func writeReportSubsection(b *strings.Builder, heading, content string) {
+	if content == "" {
+		return
+	}
+	fmt.Fprintf(b, "**%s**\n\n%s\n\n", heading, content)
+}
+
+func renderEvidence(a assignment) string {
+	if len(a.Screenshots) == 0 {
+		return "**Evidence**\n\nNo screenshot attached yet.\n\n"
+	}
+	n := len(a.Screenshots)
+	label := "screenshot"
+	if n != 1 {
+		label = "screenshots"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "**Evidence (%d %s)**\n\n", n, label)
+	const perRow = 3
+	for start := 0; start < n; start += perRow {
+		end := min(start+perRow, n)
+		b.WriteString("|")
+		for i := start; i < end; i++ {
+			fmt.Fprintf(&b, " Screenshot %d |", i+1)
+		}
+		b.WriteString("\n|")
+		for i := start; i < end; i++ {
+			b.WriteString(" --- |")
+		}
+		b.WriteString("\n|")
+		for i := start; i < end; i++ {
+			name := a.Screenshots[i]
+			alt := fmt.Sprintf("%s screenshot %s", a.ID, name)
+			fmt.Fprintf(&b, " ![%s](%s) |", alt, link(a.Key+"/screenshots/"+name))
+		}
+		b.WriteString("\n\n")
+	}
+	return b.String()
+}
+
+// reportSection is a markdown heading and the raw lines beneath it. Headings
+// inside fenced code blocks are ignored.
+type reportSection struct {
+	heading string
+	lines   []string
+}
+
+var queryLabelRe = regexp.MustCompile(`(?i)^-{2,}\s*(Query\s+\d+)\s*-{2,}$`)
+
+func parseReportSections(body string) []reportSection {
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	var sections []reportSection
+	var cur *reportSection
+	fenceLen := 0
+	for _, raw := range strings.Split(body, "\n") {
+		line := strings.TrimRight(raw, " \t\r")
+		trimmed := strings.TrimSpace(line)
+		if fenceLen > 0 {
+			if cur != nil {
+				cur.lines = append(cur.lines, line)
+			}
+			if run := leadingBackticks(trimmed); run >= fenceLen && strings.TrimSpace(trimmed[run:]) == "" {
+				fenceLen = 0
+			}
+			continue
+		}
+		if run := leadingBackticks(trimmed); run >= 3 {
+			fenceLen = run
+			if cur != nil {
+				cur.lines = append(cur.lines, line)
+			}
+			continue
+		}
+		if heading, ok := parseMarkdownHeading(line); ok {
+			if cur != nil {
+				sections = append(sections, *cur)
+			}
+			cur = &reportSection{heading: normalizeReportHeading(heading)}
+			continue
+		}
+		if cur != nil {
+			cur.lines = append(cur.lines, line)
+		}
+	}
+	if cur != nil {
+		sections = append(sections, *cur)
+	}
+	return sections
+}
+
+func leadingBackticks(s string) int {
+	i := 0
+	for i < len(s) && s[i] == '`' {
+		i++
+	}
+	return i
+}
+
+func parseMarkdownHeading(line string) (string, bool) {
+	if !strings.HasPrefix(line, "#") {
+		return "", false
+	}
+	i := 0
+	for i < len(line) && line[i] == '#' {
+		i++
+	}
+	if i == 0 || i > 6 || i >= len(line) || (line[i] != ' ' && line[i] != '\t') {
+		return "", false
+	}
+	return strings.TrimSpace(line[i:]), true
+}
+
+func normalizeReportHeading(h string) string {
+	h = strings.TrimSpace(h)
+	i := 0
+	for i < len(h) && h[i] >= '0' && h[i] <= '9' {
+		i++
+	}
+	if i > 0 && i < len(h) && strings.ContainsRune(".)-:", rune(h[i])) {
+		h = strings.TrimSpace(strings.TrimLeft(h[i:], ".)-: "))
+	}
+	return strings.Join(strings.Fields(strings.ToLower(h)), " ")
+}
+
+func sectionText(sections []reportSection, names ...string) string {
+	want := make(map[string]bool, len(names))
+	for _, n := range names {
+		want[n] = true
+	}
+	for _, sec := range sections {
+		if !want[sec.heading] {
+			continue
+		}
+		if text := cleanReportText(strings.Join(sec.lines, "\n")); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+func cleanReportText(raw string) string {
+	raw = strings.ReplaceAll(raw, "\r\n", "\n")
+	lines := strings.Split(raw, "\n")
+	out := make([]string, 0, len(lines))
+	blank := false
+	for _, line := range lines {
+		t := strings.TrimSpace(strings.TrimRight(line, " \t"))
+		if t == "" {
+			if len(out) > 0 && !blank {
+				out = append(out, "")
+				blank = true
+			}
+			continue
+		}
+		lower := strings.ToLower(t)
+		if strings.HasPrefix(t, "![") && strings.Contains(t, "](") {
+			continue
+		}
+		if lower == "**end of investigation report**" || strings.HasPrefix(lower, "<!--") && strings.HasSuffix(lower, "-->") {
+			continue
+		}
+		if m := queryLabelRe.FindStringSubmatch(t); m != nil {
+			t = "**" + m[1] + "**"
+		} else if strings.HasPrefix(t, "-") && !strings.HasPrefix(t, "- ") && !strings.HasPrefix(t, "--") && len(t) > 1 {
+			t = "- " + strings.TrimSpace(t[1:])
+		}
+		out = append(out, t)
+		blank = false
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	text := strings.Join(out, "\n")
+	if isPlaceholderReportText(text) {
+		return ""
+	}
+	return text
+}
+
+func isPlaceholderReportText(s string) bool {
+	v := strings.ToLower(strings.TrimSpace(s))
+	v = strings.Trim(v, "*_` \t\n")
+	if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
+		v = strings.TrimSpace(v[1 : len(v)-1])
+	}
+	v = strings.TrimRight(v, ".!")
+	v = strings.Join(strings.Fields(v), " ")
+	switch v {
+	case "", "n/a", "na", "none", "nil", "not applicable", "not available", "tbd", "todo", "true positive / false positive":
+		return true
+	}
+	return false
 }
 
 // codeFence returns a backtick fence long enough to wrap body even when a
@@ -242,8 +447,12 @@ func deepDiveNote(a assignment) string {
 		return note
 	}
 	_, p2 := readTicketParts(a.Dir)
-	for _, heading := range []string{"Investigation Objective", "Findings and Conclusion"} {
-		if s := cleanSummary(extractSection(p2, heading)); s != "" {
+	sections := parseReportSections(p2)
+	for _, names := range [][]string{
+		{"investigation objective", "objective"},
+		{"findings and conclusion", "findings"},
+	} {
+		if s := cleanSummary(sectionText(sections, names...)); s != "" {
 			return s
 		}
 	}
@@ -256,39 +465,13 @@ func deepDiveNote(a assignment) string {
 	return "See the saved SPL and report for the investigation details."
 }
 
-// extractSection returns the body under the first markdown heading containing
-// name, stopping at the next heading.
-func extractSection(body, name string) string {
-	var out []string
-	inSection := false
-	for _, raw := range strings.Split(body, "\n") {
-		line := strings.TrimSpace(raw)
-		if strings.HasPrefix(line, "#") {
-			heading := strings.TrimSpace(strings.TrimLeft(line, "#"))
-			if strings.Contains(strings.ToLower(heading), strings.ToLower(name)) {
-				inSection = true
-				out = out[:0]
-				continue
-			}
-			if inSection {
-				break
-			}
-			continue
-		}
-		if inSection && line != "" {
-			out = append(out, line)
-		}
-	}
-	return strings.Join(out, " ")
-}
-
 func cleanSummary(s string) string {
 	s = strings.TrimSpace(s)
 	for _, prefix := range []string{"- ", "* ", "• "} {
 		s = strings.TrimPrefix(s, prefix)
 	}
 	s = strings.Join(strings.Fields(s), " ")
-	if s == "" || (strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]")) {
+	if s == "" || isPlaceholderReportText(s) {
 		return ""
 	}
 	r := []rune(s)
@@ -340,14 +523,19 @@ func renderCTF(cfg Config) string {
 		return a < b
 	})
 
+	available := earned - hintSpent
+	if available < 0 {
+		available = 0
+	}
 	var b strings.Builder
 	b.WriteString("## Scoreboard\n\n")
 	b.WriteString("| Metric | Value |\n| --- | --- |\n")
 	fmt.Fprintf(&b, "| Questions | %d |\n", len(cfg.Questions))
 	fmt.Fprintf(&b, "| Max points | %d |\n", maxScore)
-	fmt.Fprintf(&b, "| Points earned | %d |\n", earned)
 	fmt.Fprintf(&b, "| Solved | %d |\n", solved)
-	fmt.Fprintf(&b, "| Points spent on hints | %d |\n\n", hintSpent)
+	fmt.Fprintf(&b, "| Solved points (net) | %d |\n", earned)
+	fmt.Fprintf(&b, "| Hint spend | %d |\n", hintSpent)
+	fmt.Fprintf(&b, "| Available to spend | %d |\n\n", available)
 	b.WriteString("### Solved questions\n\n")
 	if len(rows) == 0 {
 		b.WriteString("No flags submitted yet.\n\n")

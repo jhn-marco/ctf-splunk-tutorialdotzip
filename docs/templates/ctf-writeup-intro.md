@@ -9,4 +9,4 @@ The **Capture the Flag** track applies the assignment workflow to the BOTSv3 Fro
 3. **Validate before submitting** — check counts and field extractions so a plausible guess doesn't cost a submission.
 4. **Document the technique** — a report is optional to solve, but saving an SPL query or a short technique description before submitting earns the 5-point bonus. Paid hints cost 10% / 25% / 40% of base points and require enough available earned points (`earned − hint spend`), so they are a deliberate trade-off.
 
-The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sections below are generated from CTF progress. Edit this intro or `docs/templates/ctf-writeup-outro.md` for framing; the generator replaces only the marked auto section.
+The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sections below are generated from CTF progress and separate **Solved points (net)**, **Hint spend**, and **Available to spend**. Edit this intro or `docs/templates/ctf-writeup-outro.md` for framing; the generator replaces only the marked auto section.

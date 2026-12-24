@@ -56,15 +56,15 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 
 - Each question is stored under `tickets/ctf/qNNN/` (`.ctf`, `.status`, and optionally `report.md`, `.spl`, `screenshots/`) and auto-commits and pushes like any other ticket. No empty `report.md` is created or pushed unless you add a report.
 - Flags are matched exactly (case-sensitive) against `ctf_answers.csv`. The report is optional: submitting a correct flag alone awards the base points minus any hint costs already purchased (10% / 25% / 40% of base points for hints 1/2/3).
-- Hints require an available earned balance: a hint can only be bought when `earned points − hint spend` covers its cost (current hint spend includes hints on unsolved questions). The sidebar score and bar note show the available balance.
+- Hints require an available earned balance: a hint can only be bought when `earned points − hint spend` covers its cost (current hint spend includes hints on unsolved questions). The sidebar and write-up scoreboard show **Solved points (net)**, **Hint spend**, and **Available to spend**, and the sidebar filters questions by **All / Unsolved / Solved**.
 - To earn the 5-point technique bonus, write an SPL query or a description of the technique in the report before submitting the flag. Solving locks the report; Reset clears that question's progress.
 
 ## Auto-generated write-ups
 
 Two portfolio write-ups are regenerated on every ticket action and committed with the change:
 
-- `docs/WRITEUP.md` — assignment progress + a deep dive for every assignment.
-- `docs/CTF_WRITEUP.md` — CTF scoreboard, solved notes, hint investment.
+- `docs/WRITEUP.md` — assignment progress plus a deep dive for every assignment: SPL, query explanation, findings, verdict/limitations, recommendations, and all screenshots.
+- `docs/CTF_WRITEUP.md` — CTF scoreboard (solved points, hint spend, available to spend), solved notes, and hint investment.
 
 They are derived from current state (no answers/hint text). Edit framing in `docs/templates/` (`writeup-intro.md`, `writeup-outro.md`, `ctf-writeup-intro.md`, `ctf-writeup-outro.md`); the generator only replaces the marked auto section. Manual regen: `go run ./cmd/writeup`.
 

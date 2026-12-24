@@ -20,6 +20,7 @@ let ctfScoreData = null;
 let ctfCurrent = null;
 let ctfReportOpen = false;
 let ctfLoadError = '';
+let ctfTab = 'all';
 const COLLAPSED_LEVELS_KEY = 'spl-ticketing.collapsedLevels.v1';
 let collapsedLevels = loadCollapsedLevels();
 function loadCollapsedLevels() {

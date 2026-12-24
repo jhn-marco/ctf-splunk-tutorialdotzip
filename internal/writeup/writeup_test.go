@@ -27,6 +27,17 @@ func TestCodeFenceEscapesNestedFences(t *testing.T) {
 	}
 }
 
+func TestReportSectionsIgnoreFencedHeadings(t *testing.T) {
+	body := "## 3. Query Explanation\n\n```spl\n## not a section\nindex=demo\n```\n\n- real note\n\n## 5. Findings and Conclusion\n\nFact: kept.\n"
+	sections := parseReportSections(body)
+	if got := sectionText(sections, "query explanation"); !strings.Contains(got, "## not a section") || !strings.Contains(got, "- real note") {
+		t.Fatalf("query explanation = %q", got)
+	}
+	if got := sectionText(sections, "findings and conclusion"); got != "Fact: kept." {
+		t.Fatalf("findings = %q", got)
+	}
+}
+
 func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 	root := t.TempDir()
 	tickets := filepath.Join(root, "tickets")
@@ -39,17 +50,99 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 	writeFile(t, filepath.Join(a01, "report.md"), "# PART 1: ASSIGNMENT\n\n| Assignment ID | `A01` |\n| Assignment Title | Build a Data Inventory |\n| Level | `1 - SPL Fundamentals` |\n\n---\n\n# PART 2: INVESTIGATION REPORT\n")
 	writeFile(t, filepath.Join(a01, "A01_explore.spl"), "index=tutorial earliest=0\n| stats count by index, sourcetype\n")
 	writeFile(t, filepath.Join(a01, "screenshots", "01.png"), "png")
+	writeFile(t, filepath.Join(a01, "screenshots", "02.png"), "png")
 	writeFile(t, filepath.Join(a01, ".status"), `{"status":"closed","submitted":"2026-12-19"}`)
 
 	a12 := filepath.Join(tickets, "level-02", "a12-extract-ssh-ip")
 	writeFile(t, filepath.Join(a12, "assignment.md"), "| Assignment ID | `A12` |\n| Assignment Title | Extract SSH User and IP |\n")
-	writeFile(t, filepath.Join(a12, "report.md"), "# PART 2: INVESTIGATION REPORT\n")
+	writeFile(t, filepath.Join(a12, "report.md"), `# PART 2: INVESTIGATION REPORT
+
+## 5. Findings and Conclusion
+
+Fact: 143 unique source IPs failed SSH login.
+
+Conclusion: Rank the IPs before acting.
+
+## 6. Verdict
+
+### Verdict
+
+True Positive
+
+### Explanation
+
+Confirmed by failed login evidence.
+
+## 7. Recommendations
+
+Review the top IPs.
+`)
 	writeFile(t, filepath.Join(a12, "A12_extract.spl"), `index=tutorial "Failed password" | rex "(?<ssh_user>\S+)"`)
 	writeFile(t, filepath.Join(a12, "screenshots", "03.png"), "png")
 	writeFile(t, filepath.Join(a12, ".status"), `{"status":"open"}`)
 
 	a02 := filepath.Join(tickets, "level-01", "a02-web-404")
-	writeFile(t, filepath.Join(a02, "report.md"), "# PART 1: ASSIGNMENT\n\n| Assignment ID | `A02` |\n| Assignment Title | Find Page Not Found Errors |\n| Level | `1 - SPL Fundamentals` |\n\n---\n\n# PART 2: INVESTIGATION REPORT\n\n## 1. Investigation Objective\n\nFind all HTTP 404 events on the web servers.\n\n## 2. SPL Query\n")
+	writeFile(t, filepath.Join(a02, "report.md"), `# PART 1: ASSIGNMENT
+
+| Assignment ID | `+"`A02`"+` |
+| Assignment Title | Find Page Not Found Errors |
+| Level | `+"`1 - SPL Fundamentals`"+` |
+
+---
+
+# PART 2: INVESTIGATION REPORT
+
+## 1. Investigation Objective
+
+Find all HTTP 404 events on the web servers.
+
+## 2. SPL Query
+
+`+"```spl\nindex=tutorial sourcetype=access_combined status=404\n```"+`
+
+## 3. Query Explanation
+
+-index=tutorial limits the search.
+-status=404 filters on status.
+
+--- Query 1 ---
+first query note
+
+## 4. Screenshots / Evidence
+
+![screenshot 01.png](screenshots/01.png)
+
+## 5. Findings and Conclusion
+
+Fact: 690 events were returned.
+
+Conclusion: The search isolates 404 events.
+
+## 6. False Positive / False Negative Assessment
+
+### False Positives
+Not applicable
+
+### False Negatives
+Not applicable
+
+### Detection Limitations
+Counts only events logged as status 404.
+
+## 7. Verdict
+
+### Verdict
+[True Positive / False Positive]
+
+### Explanation
+N/A
+
+## 8. Recommendations
+
+Review the 690 events.
+
+**End of Investigation Report**
+`)
 	writeFile(t, filepath.Join(a02, "A02_404.spl"), "index=tutorial sourcetype=access_combined status=404\n")
 	writeFile(t, filepath.Join(a02, "screenshots", "01.png"), "png")
 	writeFile(t, filepath.Join(a02, ".status"), `{"status":"closed","submitted":"2026-12-20"}`)
@@ -98,15 +191,24 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 		"a12-extract-ssh-ip", "open",
 		"## Investigation deep dives",
 		"### A01 — Build a Data Inventory", "stats count by index, sourcetype",
+		"**SPL query**",
+		"**Evidence (2 screenshots)**",
 		"../tickets/level-01/a01-build-inventory/screenshots/01.png",
+		"../tickets/level-01/a01-build-inventory/screenshots/02.png",
 		"### A02 — Find Page Not Found Errors", "Find all HTTP 404 events on the web servers.",
 		"**Status:** closed · submitted 2026-12-20 · [Report](../tickets/level-01/a02-web-404/report.md)",
 		"index=tutorial sourcetype=access_combined status=404",
+		"**Query explanation**", "- index=tutorial limits the search.", "**Query 1**", "first query note",
+		"**Findings**", "Fact: 690 events were returned.", "Conclusion: The search isolates 404 events.",
+		"**Detection limitations**", "Counts only events logged as status 404.",
+		"**Recommendations**", "Review the 690 events.",
 		"### A03 — Limit the 404 Search to a Single Day",
 		"Open assignment — the investigation report is still in progress.",
 		"# Query not saved for this ticket",
+		"**Evidence**", "No screenshot attached yet.",
 		"### A12 — Extract SSH User and IP", "Extracts username and source IP from raw SSH text",
-		"Evidence: no screenshot attached yet.",
+		"**Verdict**", "True Positive", "**Explanation**", "Confirmed by failed login evidence.",
+		"Review the top IPs.",
 	} {
 		if !strings.Contains(a, want) {
 			t.Errorf("assignment write-up missing %q", want)
@@ -115,14 +217,14 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 	if strings.Contains(a, "## Selected investigation deep dives") {
 		t.Error("assignment write-up still uses the old selected-only deep dives heading")
 	}
-	for _, unwanted := range []string{"## Scoreboard", "| Points earned |", "Curated CTF", "Q200"} {
+	for _, unwanted := range []string{"## Scoreboard", "| Points earned |", "Curated CTF", "Q200", "[True Positive / False Positive]", "N/A", "**End of Investigation Report**"} {
 		if strings.Contains(a, unwanted) {
-			t.Errorf("assignment write-up should not contain CTF content %q", unwanted)
+			t.Errorf("assignment write-up should not contain %q", unwanted)
 		}
 	}
 	for _, want := range []string{
 		"Curated CTF methodology.", "Curated CTF reflection.", ctfMarkerStart, ctfMarkerEnd,
-		"## Scoreboard", "| Points earned | 95 |", "| Solved | 1 |",
+		"## Scoreboard", "| Solved points (net) | 95 |", "| Hint spend | 10 |", "| Available to spend | 85 |", "| Solved | 1 |",
 		"### Solved questions", "### Investigation notes", "### Hint investment", "| Q200 | 1 | 10 | solved |",
 		"AWS / CloudTrail / S3 / IAM",
 		"../tickets/ctf/q200/report.md", "../tickets/ctf/q200/query.spl", "../tickets/ctf/q200/screenshots/01.png",
@@ -131,7 +233,7 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 			t.Errorf("CTF write-up missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"## Assignment progress", "## Investigation deep dives", "## Selected investigation deep dives", "Curated assignment", "A01"} {
+	for _, unwanted := range []string{"## Assignment progress", "## Investigation deep dives", "## Selected investigation deep dives", "Curated assignment", "A01", "| Points earned |", "| Points spent on hints |"} {
 		if strings.Contains(c, unwanted) {
 			t.Errorf("CTF write-up should not contain assignment content %q", unwanted)
 		}

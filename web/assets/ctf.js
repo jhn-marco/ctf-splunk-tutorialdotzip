@@ -15,16 +15,42 @@ function renderCTFScore() {
   const s = ctfScoreData || { earned:0, max:0, solved:0, total:0, hintSpent:0 };
   const pct = s.max ? Math.round((s.earned / s.max) * 100) : 0;
   $('ctfScore').innerHTML = `
-    <div class="ctf-score-top"><span>Score</span><span class="ctf-score-val">${s.earned} / ${s.max}</span></div>
+    <div class="ctf-score-top"><span>Solved points (net)</span><span class="ctf-score-val">${s.earned} / ${s.max}</span></div>
     <div class="ctf-score-bar"><div class="ctf-score-fill" style="width:${pct}%"></div></div>
-    <div class="ctf-score-sub">${s.solved} / ${s.total} solved · ${pct}% · ${s.hintSpent} pts spent on hints · ${ctfAvailablePoints()} available</div>`;
+    <div class="ctf-score-sub">${s.solved} / ${s.total} solved · ${pct}%<br>Hint spend ${s.hintSpent} pts · Available to spend ${ctfAvailablePoints()} pts</div>`;
+}
+function updateCTFCounts() {
+  const solved = ctfQuestions.filter(t => t.status === 'solved').length;
+  $('ctfCountAll').textContent = ctfQuestions.length;
+  $('ctfCountUnsolved').textContent = ctfQuestions.length - solved;
+  $('ctfCountSolved').textContent = solved;
+}
+function setCTFTab(tab) {
+  if (!['all', 'unsolved', 'solved'].includes(tab)) return;
+  ctfTab = tab;
+  document.querySelectorAll('[data-ctf-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.ctfTab === tab));
+  renderCTFList();
+}
+function ctfMatchesTab(t) {
+  if (ctfTab === 'unsolved') return t.status !== 'solved';
+  if (ctfTab === 'solved') return t.status === 'solved';
+  return true;
 }
 function renderCTFList() {
   renderCTFScore();
+  updateCTFCounts();
+  document.querySelectorAll('[data-ctf-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.ctfTab === ctfTab));
   const q = $('search').value.trim().toLowerCase();
-  const rows = ctfQuestions.filter(t => !q || String(t.number).includes(q) || (t.question || '').toLowerCase().includes(q));
+  const rows = ctfQuestions
+    .filter(ctfMatchesTab)
+    .filter(t => !q || String(t.number).includes(q) || (t.question || '').toLowerCase().includes(q));
   if (!rows.length) {
-    $('list').innerHTML = `<div class="empty-list">${ctfQuestions.length ? 'No questions match this filter.' : esc(ctfLoadError || 'CTF content is not loaded.')}</div>`;
+    const empty = ctfQuestions.length
+      ? (ctfTab === 'solved' ? 'No solved questions yet. Submit a correct flag to see it here.'
+        : ctfTab === 'unsolved' ? 'No unsolved questions left.'
+        : 'No questions match this filter.')
+      : (ctfLoadError || 'CTF content is not loaded.');
+    $('list').innerHTML = `<div class="empty-list">${esc(empty)}</div>`;
     return;
   }
   const groups = [];

@@ -4,6 +4,7 @@ async function setMode(m) {
   document.querySelectorAll('[data-mode]').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === m));
   $('assignTools').style.display = m === 'assignments' ? '' : 'none';
   $('ctfScore').style.display = m === 'ctf' ? '' : 'none';
+  $('ctfTools').style.display = m === 'ctf' ? '' : 'none';
   $('search').placeholder = m === 'ctf' ? 'Find question...' : 'Find assignment...';
   $('search').value = '';
   currentKey = null;
@@ -120,6 +121,7 @@ $('file').addEventListener('change', async (e) => {
 
 $('search').addEventListener('input', renderList);
 document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
+document.querySelectorAll('[data-ctf-tab]').forEach(btn => btn.addEventListener('click', () => setCTFTab(btn.dataset.ctfTab)));
 document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
 $('submitBtn').addEventListener('click', submitTicket);
 $('reopenBtn').addEventListener('click', reopenTicket);

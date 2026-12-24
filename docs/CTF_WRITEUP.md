@@ -9,7 +9,7 @@ The **Capture the Flag** track applies the assignment workflow to the BOTSv3 Fro
 3. **Validate before submitting** — check counts and field extractions so a plausible guess doesn't cost a submission.
 4. **Document the technique** — a report is optional to solve, but saving an SPL query or a short technique description before submitting earns the 5-point bonus. Paid hints cost 10% / 25% / 40% of base points and require enough available earned points (`earned − hint spend`), so they are a deliberate trade-off.
 
-The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sections below are generated from CTF progress. Edit this intro or `docs/templates/ctf-writeup-outro.md` for framing; the generator replaces only the marked auto section.
+The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sections below are generated from CTF progress and separate **Solved points (net)**, **Hint spend**, and **Available to spend**. Edit this intro or `docs/templates/ctf-writeup-outro.md` for framing; the generator replaces only the marked auto section.
 
 <!-- BEGIN AUTO-GENERATED CTF CONTENT — edit docs/templates/ctf-writeup-intro.md or docs/templates/ctf-writeup-outro.md instead -->
 
@@ -19,9 +19,10 @@ The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sect
 | --- | --- |
 | Questions | 58 |
 | Max points | 23340 |
-| Points earned | 50 |
 | Solved | 1 |
-| Points spent on hints | 110 |
+| Solved points (net) | 50 |
+| Hint spend | 110 |
+| Available to spend | 0 |
 
 ### Solved questions
 
@@ -57,7 +58,7 @@ No reports or evidence files attached to solved questions yet. Add a report to a
 The CTF mode is built into the same zero-dependency Go binary as the assignment workspace:
 
 - **Server-side grading.** Answer keys and hint text stay in server memory and are never sent to the browser before purchase; flags are compared exactly (case-sensitive, whitespace trimmed).
-- **Hint economy.** Purchased hints deduct `HintCost` from that question's potential score, require enough available earned points (`earned − hintSpent`), and the UI updates the live potential including any earned technique bonus.
+- **Hint economy.** Purchased hints deduct `HintCost` from that question's potential score, require enough available earned points (`earned − hintSpent`), and the UI updates the live potential including any earned technique bonus. The scoreboard labels these separately as **Solved points (net)**, **Hint spend**, and **Available to spend**.
 - **Optional report, earned bonus.** A correct flag solves a question without a written report; the 5-point bonus requires an SPL query or technique description in the saved report, so no empty `report.md` is ever created or committed.
 - **Git-backed progress.** Each hint purchase, solve, report save, screenshot, or reset commits and pushes the question folder together with these generated write-ups.
 

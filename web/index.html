@@ -48,6 +48,11 @@
         </div>
       </div>
       <div class="ctf-score" id="ctfScore" style="display:none"></div>
+      <div class="seg ctf-filter" id="ctfTools" aria-label="CTF filter" style="display:none">
+        <button type="button" class="seg-btn active" data-ctf-tab="all" id="ctfTabAll">All <span class="seg-count" id="ctfCountAll">0</span></button>
+        <button type="button" class="seg-btn" data-ctf-tab="unsolved" id="ctfTabUnsolved">Unsolved <span class="seg-count" id="ctfCountUnsolved">0</span></button>
+        <button type="button" class="seg-btn" data-ctf-tab="solved" id="ctfTabSolved">Solved <span class="seg-count" id="ctfCountSolved">0</span></button>
+      </div>
     </div>
     <div class="list" id="list" aria-label="Assignments"></div>
   </aside>
