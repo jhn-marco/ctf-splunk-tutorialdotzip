@@ -4,13 +4,20 @@ function ctfSeries(n) {
   const base = Math.floor(num / 100) * 100;
   return { key: base + (base === 200 ? ' · Cloud / AWS' : base === 300 ? ' · Endpoint / AD' : ' series'), label: String(base) };
 }
+function ctfAvailablePoints() {
+  const s = ctfScoreData || {};
+  return Math.max(0, (s.earned || 0) - (s.hintSpent || 0));
+}
+function ctfNextHint(q) {
+  return ((q && q.hints) || []).find(h => !h.purchased) || null;
+}
 function renderCTFScore() {
   const s = ctfScoreData || { earned:0, max:0, solved:0, total:0, hintSpent:0 };
   const pct = s.max ? Math.round((s.earned / s.max) * 100) : 0;
   $('ctfScore').innerHTML = `
     <div class="ctf-score-top"><span>Score</span><span class="ctf-score-val">${s.earned} / ${s.max}</span></div>
     <div class="ctf-score-bar"><div class="ctf-score-fill" style="width:${pct}%"></div></div>
-    <div class="ctf-score-sub">${s.solved} / ${s.total} solved · ${pct}% · ${s.hintSpent} pts spent on hints</div>`;
+    <div class="ctf-score-sub">${s.solved} / ${s.total} solved · ${pct}% · ${s.hintSpent} pts spent on hints · ${ctfAvailablePoints()} available</div>`;
 }
 function renderCTFList() {
   renderCTFScore();
@@ -123,7 +130,12 @@ function ctfBarNoteText() {
   const reportHint = ctfReportOpen
     ? `A report is optional: an SPL query or technique description earns the +${q.bonusPoints || 0} bonus.`
     : `A report is optional: choose Add report and write an SPL query or technique description to earn the +${q.bonusPoints || 0} bonus.`;
-  return `Exact match required (case-sensitive). ${reportHint} ${q.basePoints} base${q.hintSpent ? ` − ${q.hintSpent} hint pts` : ''}${bonus ? ` + ${bonus} bonus` : ''} = ${net} pts if solved now.`;
+  const next = ctfNextHint(q);
+  const available = ctfAvailablePoints();
+  const blocked = next && next.cost > available
+    ? ` Earn ${next.cost - available} more point${next.cost - available === 1 ? '' : 's'} by solving questions to afford hint ${next.number} (${next.cost} pts).`
+    : '';
+  return `Exact match required (case-sensitive). ${reportHint} ${q.basePoints} base${q.hintSpent ? ` − ${q.hintSpent} hint pts` : ''}${bonus ? ` + ${bonus} bonus` : ''} = ${net} pts if solved now.${blocked}`;
 }
 function updateCTFBarNote() {
   const el = $('ctfBarNote');
@@ -134,7 +146,9 @@ function renderCTFBar() {
   if (!c) { $('ctfBar').style.display = 'none'; return; }
   const q = c.question || {};
   const hints = q.hints || [];
-  const next = hints.find(h => !h.purchased);
+  const next = ctfNextHint(q);
+  const available = ctfAvailablePoints();
+  const canAffordHint = Boolean(next) && next.cost <= available;
   const solved = q.status === 'solved';
   const bonus = solved ? (q.bonus || 0) : (ctfBonusEligible() ? (q.bonusPoints || 0) : 0);
   const toggle = `<button type="button" class="btn" id="ctfReportToggleBtn" aria-expanded="false"></button>`;
@@ -146,9 +160,12 @@ function renderCTFBar() {
       ${(ctfReportOpen || ctfHasReport(c.data)) ? toggle : ''}
       ${reset}`;
   } else {
+    const hintLabel = !next ? 'No hints left'
+      : canAffordHint ? `Buy hint ${next.number} (−${next.cost} pts)`
+      : `Hint ${next.number}: need ${next.cost - available} more pts`;
     row = `<input class="input" id="flagInput" type="text" autocomplete="off" spellcheck="false" placeholder="Enter exact flag..." aria-label="Flag answer">
       <button type="button" class="btn btn-primary" id="flagBtn">Submit flag</button>
-      <button type="button" class="btn" id="hintBtn" ${next ? '' : 'disabled'}>${next ? `Buy hint ${next.number} (−${next.cost} pts)` : 'No hints left'}</button>
+      <button type="button" class="btn" id="hintBtn" ${canAffordHint ? '' : 'disabled'} title="${next ? `Hint ${next.number} costs ${next.cost} pts; solve questions to earn points.` : ''}">${hintLabel}</button>
       ${toggle}
       ${reset}`;
   }

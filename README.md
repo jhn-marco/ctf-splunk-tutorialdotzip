@@ -56,6 +56,7 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 
 - Each question is stored under `tickets/ctf/qNNN/` (`.ctf`, `.status`, and optionally `report.md`, `.spl`, `screenshots/`) and auto-commits and pushes like any other ticket. No empty `report.md` is created or pushed unless you add a report.
 - Flags are matched exactly (case-sensitive) against `ctf_answers.csv`. The report is optional: submitting a correct flag alone awards the base points minus any hint costs already purchased (10% / 25% / 40% of base points for hints 1/2/3).
+- Hints require an available earned balance: a hint can only be bought when `earned points − hint spend` covers its cost (current hint spend includes hints on unsolved questions). The sidebar score and bar note show the available balance.
 - To earn the 5-point technique bonus, write an SPL query or a description of the technique in the report before submitting the flag. Solving locks the report; Reset clears that question's progress.
 
 ## Auto-generated write-ups

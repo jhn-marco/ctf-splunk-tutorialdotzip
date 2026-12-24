@@ -80,6 +80,17 @@ func TestCTFLifeCycle(t *testing.T) {
 		t.Fatalf("unexpected list/score: %d %+v", len(list.Questions), list.Score)
 	}
 
+	// Hints require earned points: with none solved, buying a hint is blocked.
+	rec = call("POST", "/api/ctf/hint?n=200", "")
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "not enough earned points") {
+		t.Fatalf("expected hint budget rejection: %d %s", rec.Code, rec.Body.String())
+	}
+	// Solve Q1 (base 100, no report) to fund hints.
+	rec = call("POST", "/api/ctf/flag?n=1", `{"flag":"demo-siem"}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"correct":true`) {
+		t.Fatalf("solve q1: %d %s", rec.Code, rec.Body.String())
+	}
+
 	rec = call("GET", "/api/ctf/question?n=200", "")
 	if rec.Code != 200 || strings.Contains(rec.Body.String(), "ademo,bdemo") {
 		t.Fatalf("question leak/status: %d %s", rec.Code, rec.Body.String())
@@ -122,7 +133,7 @@ func TestCTFLifeCycle(t *testing.T) {
 	if err := json.NewDecoder(bytes.NewReader(rec.Body.Bytes())).Decode(&solved); err != nil {
 		t.Fatal(err)
 	}
-	if solved.Points != 65 || solved.Bonus != 0 || solved.Score["earned"] != 65 || solved.Score["solved"] != 1 || solved.Score["hintSpent"] != 35 {
+	if solved.Points != 65 || solved.Bonus != 0 || solved.Score["earned"] != 165 || solved.Score["solved"] != 2 || solved.Score["hintSpent"] != 35 {
 		t.Fatalf("unexpected solve scoring: %+v", solved)
 	}
 
@@ -138,6 +149,68 @@ func TestCTFLifeCycle(t *testing.T) {
 	}
 	if _, err := filepath.Abs(ticketsDir); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCTFHintNeedsAvailableEarnedPoints(t *testing.T) {
+	oldDir, oldRepo, oldCTF := ticketsDir, ticketsRepo, ctfContent
+	defer func() { ticketsDir, ticketsRepo, ctfContent = oldDir, oldRepo, oldCTF }()
+	ticketsDir = t.TempDir()
+	ticketsRepo = ""
+	ctfContent = testCTFBank(t)
+
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		api(rec, req)
+		return rec
+	}
+	if rec := call("POST", "/api/ctf/flag?n=1", `{"flag":"demo-siem"}`); rec.Code != 200 {
+		t.Fatalf("solve q1: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, want := range []int{10, 35} {
+		rec := call("POST", "/api/ctf/hint?n=200", "")
+		if rec.Code != 200 {
+			t.Fatalf("q200 hint: %d %s", rec.Code, rec.Body.String())
+		}
+		var h struct {
+			HintSpent int `json:"hintSpent"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &h); err != nil {
+			t.Fatal(err)
+		}
+		if h.HintSpent != want {
+			t.Fatalf("q200 hintSpent = %d, want %d", h.HintSpent, want)
+		}
+	}
+	for _, want := range []int{10, 35} {
+		rec := call("POST", "/api/ctf/hint?n=100", "")
+		if rec.Code != 200 {
+			t.Fatalf("q100 hint: %d %s", rec.Code, rec.Body.String())
+		}
+		var h struct {
+			HintSpent int `json:"hintSpent"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &h); err != nil {
+			t.Fatal(err)
+		}
+		if h.HintSpent != want {
+			t.Fatalf("q100 hintSpent = %d, want %d", h.HintSpent, want)
+		}
+	}
+	// 100 earned - 70 spent = 30 available; the 40-point third hint must fail.
+	rec := call("POST", "/api/ctf/hint?n=100", "")
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "not enough earned points") {
+		t.Fatalf("expected budget rejection: %d %s", rec.Code, rec.Body.String())
+	}
+	// Solving Q200 adds 65 net points, raising the available balance enough for
+	// the previously blocked 40-point hint.
+	if rec := call("POST", "/api/ctf/flag?n=200", `{"flag":"ademo,bdemo"}`); rec.Code != 200 {
+		t.Fatalf("solve q200: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := call("POST", "/api/ctf/hint?n=100", ""); rec.Code != 200 {
+		t.Fatalf("expected affordable hint after solve: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -290,6 +363,11 @@ func TestCTFReset(t *testing.T) {
 		return rec
 	}
 
+	// Earn points first: hints require an available earned balance.
+	if rec := call("POST", "/api/ctf/flag?n=1", `{"flag":"demo-siem"}`); rec.Code != 200 {
+		t.Fatalf("solve q1: %d %s", rec.Code, rec.Body.String())
+	}
+
 	// Buy a hint, write a report with bonus, and solve.
 	if rec := call("POST", "/api/ctf/hint?n=200", ""); rec.Code != 200 {
 		t.Fatalf("hint: %d %s", rec.Code, rec.Body.String())
@@ -301,8 +379,8 @@ func TestCTFReset(t *testing.T) {
 	if rec := call("POST", "/api/ctf/flag?n=200", `{"flag":"ademo,bdemo"}`); rec.Code != 200 {
 		t.Fatalf("solve: %d %s", rec.Code, rec.Body.String())
 	}
-	if got := ctfScore(ctfContent)["earned"]; got != 95 {
-		t.Fatalf("earned before reset = %d, want 95", got)
+	if got := ctfScore(ctfContent)["earned"]; got != 195 {
+		t.Fatalf("earned before reset = %d, want 195", got)
 	}
 
 	rec := call("POST", "/api/ctf/reset?n=200", "")
@@ -320,7 +398,7 @@ func TestCTFReset(t *testing.T) {
 	if q.Status != "open" || q.Points != 0 || q.Bonus != 0 || q.HintSpent != 0 || q.HintsUsed != 0 || len(q.Hints) != 2 || q.Hints[0].Purchased {
 		t.Fatalf("question not reset: %+v", q)
 	}
-	if reset.Score["earned"] != 0 || reset.Score["solved"] != 0 || reset.Score["hintSpent"] != 0 {
+	if reset.Score["earned"] != 100 || reset.Score["solved"] != 1 || reset.Score["hintSpent"] != 0 {
 		t.Fatalf("score not reset: %+v", reset.Score)
 	}
 	if _, _, d, ok := load("ctf/q200"); !ok || strings.TrimSpace(d["spl"]) != "" {

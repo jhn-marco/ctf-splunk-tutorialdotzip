@@ -67,11 +67,17 @@ func handleCTF(w http.ResponseWriter, r *http.Request, bank *ctfBank) {
 			fail(w, 400, "no hints remaining for this question")
 			return
 		}
+		h := q.Hints[p.HintsUsed]
+		score := ctfScore(bank)
+		available := score["earned"] - score["hintSpent"]
+		if available < h.Cost {
+			fail(w, 400, fmt.Sprintf("not enough earned points: hint costs %d, %d available", h.Cost, max(0, available)))
+			return
+		}
 		if err := ensureCTFDir(dir); err != nil {
 			fail(w, 500, "could not create question folder")
 			return
 		}
-		h := q.Hints[p.HintsUsed]
 		p.HintsUsed++
 		p.HintSpent += h.Cost
 		if err := writeCTFProgress(dir, p); err != nil {

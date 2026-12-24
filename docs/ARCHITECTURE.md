@@ -37,7 +37,7 @@ Browser (localhost only, X-Requested-With guard)
 ## Design decisions
 
 - **Server-side grading.** Flags and hint text stay in server memory; `/api/ctf/questions` and `/api/ctf/question` never return answers or unpurchased hints. Flag comparison is exact (trimmed, case-sensitive).
-- **Hint economy.** Each purchased hint deducts `HintCost` (10% / 25% / 40% of base points in the official bank) from that question's potential score; score never goes below zero.
+- **Hint economy.** Each purchased hint deducts `HintCost` (10% / 25% / 40% of base points in the official bank) from that question's potential score; score never goes below zero. A hint can only be bought when available earned points (`earned − hintSpent`) cover its cost.
 - **Optional report + bonus.** Solving requires only the flag. The 5-point technique bonus is awarded only when the saved report contains an SPL query or a technique explanation, so empty reports are never created or committed.
 - **Filesystem as source of truth.** Each ticket/question is a directory of plain files, so reports and evidence remain readable and diffable outside the app. Legacy combined `report.md` files are tolerated for backward compatibility.
 - **Git automation & live write-ups.** `gitCommitTicket` holds `gitMu`, refreshes `docs/WRITEUP.md` and `docs/CTF_WRITEUP.md` when tickets live in the code repo, stages only the ticket path plus any changed write-ups, commits, and pushes the current branch (`GIT_TERMINAL_PROMPT=0`). Failures are returned to the client as `git_warning` rather than aborting the request.
