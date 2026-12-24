@@ -2,6 +2,15 @@
 
 A local, zero-dependency Go + JavaScript workspace for writing Splunk investigation reports and practicing BOTSv3 Capture the Flag challenges. Tickets and CTF progress are stored as plain markdown/JSON files and automatically committed and pushed to Git.
 
+## Write-ups
+
+The generated portfolio write-ups are here:
+
+- [Assignment Write-up](docs/WRITEUP.md) — assignment progress, SPL deep dives, and evidence.
+- [CTF Write-up](docs/CTF_WRITEUP.md) — BOTSv3 scoreboard, solved-question notes, and hint investment.
+
+Inside the app, open **Portfolio write-ups** in the sidebar to read, copy, or download either document.
+
 ## Layout
 
 ```text

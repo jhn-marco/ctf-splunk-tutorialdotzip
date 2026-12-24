@@ -29,6 +29,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 	}
 	key := r.URL.Query().Get("key")
 	switch r.URL.Path {
+	case "/api/writeups":
+		js(w, map[string]any{"docs": loadWriteupDocs()}, 200)
 	case "/api/tickets":
 		out := []map[string]string{}
 		seen := map[string]bool{}

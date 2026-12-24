@@ -126,7 +126,19 @@ $('reopenBtn').addEventListener('click', reopenTicket);
 $('copyBtn').addEventListener('click', copyReport);
 $('downloadBtn').addEventListener('click', downloadReport);
 $('deleteBtn').addEventListener('click', deleteTicket);
+$('writeupsBtn').addEventListener('click', () => openWriteups());
+$('writeupsCloseBtn').addEventListener('click', closeWriteups);
+$('writeupsModal').addEventListener('click', (e) => { if (e.target === $('writeupsModal')) closeWriteups(); });
+document.querySelectorAll('[data-writeup-tab]').forEach(btn => btn.addEventListener('click', () => switchWriteup(btn.dataset.writeupTab)));
+$('writeupCopyBtn').addEventListener('click', copyCurrentWriteup);
+$('writeupDownloadBtn').addEventListener('click', downloadCurrentWriteup);
+$('writeupBody').addEventListener('click', handleWriteupContentClick);
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('writeupsModal').classList.contains('show')) {
+    e.preventDefault();
+    closeWriteups();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     $('search').focus();

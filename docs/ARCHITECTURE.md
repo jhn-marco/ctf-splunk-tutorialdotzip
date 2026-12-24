@@ -8,6 +8,7 @@
 - `internal/ticketing/report.go` — block-based report model, legacy markdown parsing/rendering, and screenshot-reference cleanup helpers.
 - `internal/ticketing/store.go` — filesystem ticket store, metadata parsing, status normalization, and ticket loading.
 - `internal/ticketing/git.go` — Git auto-commit/push automation and write-up refresh hooks.
+- `internal/ticketing/writeup_api.go` — `/api/writeups` reader exposing the generated `docs/WRITEUP.md` and `docs/CTF_WRITEUP.md` for the in-app viewer.
 - `internal/ticketing/ctf_bank.go` / `ctf_api.go` — CTF CSV bank loading, hint/scoring logic, and `/api/ctf/*` endpoints.
 - `internal/writeup/writeup.go` — regenerates `docs/WRITEUP.md` (assignments) and `docs/CTF_WRITEUP.md` (CTF) from ticket files and non-sensitive question metadata; receives no answers or hint text.
 - `cmd/writeup/main.go` — standalone CLI to regenerate both write-ups on demand.
@@ -22,6 +23,7 @@ Browser (localhost only, X-Requested-With guard)
    │
    ├── GET  /                     → embedded UI shell
    ├── GET  /assets/*             → embedded CSS/JS assets
+   ├── GET  /api/writeups         → generated assignment/CTF write-ups for viewer
    ├── GET  /api/tickets          → scan tickets/level-0?/*
    ├── POST /api/import|save|status|screenshot|report|delete
    ├── GET  /files/<level>/<id>/screenshots/<nn.ext>

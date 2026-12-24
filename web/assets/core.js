@@ -98,11 +98,28 @@ async function api(path, options={}) {
   return data;
 }
 
+function safeInlineUrl(url) {
+  const u = String(url || '').trim();
+  if (/^(?:javascript|data|vbscript):/i.test(u)) return '#';
+  return u;
+}
 function escInline(s) {
   return esc(s)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => `<img src="${safeInlineUrl(src)}" alt="${alt}" loading="lazy">`)
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, href) => {
+      const safe = safeInlineUrl(href);
+      const ticketKey = safe.startsWith('#ticket:') ? safe.slice('#ticket:'.length) : '';
+      const external = /^https?:\/\//i.test(safe);
+      const attrs = [
+        `href="${safe}"`,
+        ticketKey ? `data-ticket-key="${ticketKey}"` : '',
+        external ? 'target="_blank" rel="noopener"' : ''
+      ].filter(Boolean).join(' ');
+      return `<a ${attrs}>${text}</a>`;
+    });
 }
 function md(src) {
   const lines = String(src || '').replace(/\r\n/g, '\n').split('\n');

@@ -24,6 +24,16 @@
         <button type="button" class="seg-btn active" data-mode="assignments" id="modeAssignments">Assignments</button>
         <button type="button" class="seg-btn" data-mode="ctf" id="modeCtf">Capture the Flag</button>
       </div>
+      <button type="button" class="writeup-launch" id="writeupsBtn" title="Open portfolio write-ups">
+        <span class="writeup-launch-icon" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>
+        </span>
+        <span class="writeup-launch-copy">
+          <span class="writeup-launch-title">Portfolio write-ups</span>
+          <span class="writeup-launch-sub">Assignment &amp; CTF summaries</span>
+        </span>
+        <span class="writeup-launch-arrow" aria-hidden="true">›</span>
+      </button>
       <div id="assignTools">
         <button class="btn btn-primary import-btn" id="importBtn" type="button">Import assignment (Part 1)</button>
         <input type="file" id="file" accept=".md,text/markdown,text/plain" hidden>
@@ -147,12 +157,33 @@
     </div>
   </div>
 </div>
+<div class="modal writeup-modal" id="writeupsModal" aria-hidden="true">
+  <div class="writeup-card" role="dialog" aria-modal="true" aria-labelledby="writeupsTitle">
+    <div class="writeup-head">
+      <div>
+        <h3 id="writeupsTitle">Portfolio write-ups</h3>
+        <p class="writeup-sub" id="writeupUpdated"></p>
+      </div>
+      <div class="writeup-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="writeupCopyBtn">Copy</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="writeupDownloadBtn">Download</button>
+        <button type="button" class="btn btn-ghost btn-sm writeup-close" id="writeupsCloseBtn" aria-label="Close write-ups" title="Close">×</button>
+      </div>
+    </div>
+    <div class="seg writeup-tabs" role="tablist" aria-label="Write-up">
+      <button type="button" class="seg-btn active" role="tab" data-writeup-tab="assignments" id="writeupTabAssignments">Assignment write-up</button>
+      <button type="button" class="seg-btn" role="tab" data-writeup-tab="ctf" id="writeupTabCtf">CTF write-up</button>
+    </div>
+    <div class="writeup-body" id="writeupBody"></div>
+  </div>
+</div>
 <div class="toast" id="toast" aria-live="polite"></div>
 <script src="/assets/core.js"></script>
 <script src="/assets/report.js"></script>
 <script src="/assets/screenshots.js"></script>
 <script src="/assets/ctf.js"></script>
 <script src="/assets/tickets.js"></script>
+<script src="/assets/writeups.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>
