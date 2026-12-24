@@ -33,17 +33,338 @@ var (
 
 var levelNames = map[string]string{"1": "spl fundamentals", "2": "data analysis", "3": "intermediate spl", "4": "advanced spl", "5": "production simulations"}
 
-type sec struct{ k, h, ph string }
+type reportBlock struct {
+	Type    string `json:"type"`
+	Heading string `json:"heading,omitempty"`
+	Content string `json:"content,omitempty"`
+}
 
-var secs = []sec{
-	{"obj", "## 1. Investigation Objective", "[Describe what you intend to investigate.]"},
-	{"spl", "## 2. SPL Query", "# Paste your final SPL query here"},
-	{"expl", "## 3. Query Explanation", "[Explain how the query works and why you used each command.]"},
-	{"evid", "## 4. Screenshots / Evidence", "[Insert actual Splunk screenshots and results.]"},
-	{"find", "## 5. Findings and Conclusion", "[Actual results, what they reveal, unusual activity, outcome.]"},
-	{"verdict", "### Verdict", "[True Positive / False Positive]"},
-	{"vexp", "### Explanation", "[Explain why this is a true positive or false positive.]"},
-	{"rec", "## 7. Recommendations", "[Actions based on findings.]"},
+func defaultReportBlocks() []reportBlock {
+	// Open report: start empty; user adds sections by choice.
+	return []reportBlock{}
+}
+
+func normalizeHeading(h string) string {
+	h = strings.TrimSpace(h)
+	h = strings.TrimLeft(h, "#")
+	h = strings.TrimSpace(h)
+	h = strings.TrimLeft(h, "0123456789. )-")
+	return strings.TrimSpace(h)
+}
+
+func blockTypeForHeading(h string) string {
+	n := strings.ToLower(normalizeHeading(h))
+	switch n {
+	case "investigation objective", "objective":
+		return "objective"
+	case "spl query", "spl queries", "spl queries & evidence", "queries and evidence":
+		return "spl_evidence"
+	case "query explanation":
+		return "query_explanation"
+	case "screenshots / evidence", "screenshots/evidence", "evidence":
+		return "evidence"
+	case "findings and conclusion", "findings":
+		return "findings"
+	case "verdict":
+		return "verdict"
+	case "recommendations", "recommendation":
+		return "recommendations"
+	default:
+		return "custom"
+	}
+}
+
+func headingForBlock(b reportBlock) string {
+	h := strings.TrimSpace(b.Heading)
+	if h != "" {
+		return normalizeHeading(h)
+	}
+	switch b.Type {
+	case "objective":
+		return "Investigation Objective"
+	case "spl_evidence":
+		return "SPL Queries & Evidence"
+	case "query_explanation":
+		return "Query Explanation"
+	case "evidence":
+		return "Screenshots / Evidence"
+	case "findings":
+		return "Findings and Conclusion"
+	case "verdict":
+		return "Verdict"
+	case "recommendations":
+		return "Recommendations"
+	default:
+		return "Notes"
+	}
+}
+
+func isPlaceholderContent(s string) bool {
+	v := strings.TrimSpace(s)
+	switch v {
+	case "[Describe what you intend to investigate.]", "[Explain how the query works and why you used each command.]", "[Insert actual Splunk screenshots and results.]", "[Actual results, what they reveal, unusual activity, outcome.]", "[True Positive / False Positive]", "[Explain why this is a true positive or false positive.]", "[Actions based on findings.]":
+		return true
+	}
+	if strings.HasPrefix(v, "```spl") && strings.Contains(v, "# Paste your final SPL query here") {
+		return true
+	}
+	if strings.HasPrefix(v, "<!-- No report content yet -->") {
+		return true
+	}
+	return false
+}
+
+func normalizeBlock(b reportBlock) reportBlock {
+	b.Type = strings.TrimSpace(b.Type)
+	b.Heading = headingForBlock(b)
+	if b.Type == "" {
+		b.Type = blockTypeForHeading(b.Heading)
+	}
+	b.Content = strings.ReplaceAll(b.Content, "\r\n", "\n")
+	b.Content = strings.TrimSpace(b.Content)
+	if isPlaceholderContent(b.Content) {
+		b.Content = ""
+	}
+	return b
+}
+
+func parseReportBlocks(p2 string) []reportBlock {
+	text := strings.ReplaceAll(p2, "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	blocks := []reportBlock{}
+	var cur *reportBlock
+	flush := func() {
+		if cur == nil {
+			return
+		}
+		b := normalizeBlock(*cur)
+		// drop top-level synthetic wrappers
+		if strings.EqualFold(b.Heading, "PART 2: INVESTIGATION REPORT") || strings.EqualFold(b.Heading, "PART 2: Report") {
+			cur = nil
+			return
+		}
+		if b.Heading == "" && b.Content == "" {
+			cur = nil
+			return
+		}
+		blocks = append(blocks, b)
+		cur = nil
+	}
+	for _, ln := range lines {
+		t := strings.TrimRight(ln, " \r")
+		if strings.HasPrefix(t, "# PART 2") || strings.HasPrefix(t, "**End of Investigation") {
+			continue
+		}
+		if strings.HasPrefix(t, "## ") {
+			flush()
+			h := strings.TrimSpace(strings.TrimPrefix(t, "## "))
+			// legacy section 6 wrapper -> verdict block follows via ### headings
+			if strings.EqualFold(normalizeHeading(h), "Verdict") {
+				cur = &reportBlock{Type: "verdict", Heading: "Verdict"}
+				continue
+			}
+			cur = &reportBlock{Type: blockTypeForHeading(h), Heading: normalizeHeading(h)}
+			continue
+		}
+		if cur == nil {
+			// ignore stray preamble lines unless they look meaningful
+			if strings.TrimSpace(t) == "" {
+				continue
+			}
+			cur = &reportBlock{Type: "custom", Heading: "Notes"}
+		}
+		if cur.Content == "" {
+			cur.Content = ln
+		} else {
+			cur.Content += "\n" + ln
+		}
+	}
+	flush()
+	// merge adjacent query explanation/evidence into spl_evidence block for compatibility
+	merged := []reportBlock{}
+	for i := 0; i < len(blocks); i++ {
+		b := blocks[i]
+		if b.Type == "query_explanation" || b.Type == "evidence" {
+			// attach to previous spl_evidence/custom
+			if len(merged) > 0 {
+				prev := &merged[len(merged)-1]
+				if prev.Type == "spl_evidence" || prev.Type == "custom" {
+					sec := "## " + b.Heading
+					if strings.TrimSpace(prev.Content) != "" {
+						prev.Content = strings.TrimSpace(prev.Content) + "\n\n" + sec + "\n" + b.Content
+					} else {
+						prev.Content = sec + "\n" + b.Content
+					}
+					prev.Type = "spl_evidence"
+					prev.Heading = "SPL Queries & Evidence"
+					continue
+				}
+			}
+			b.Type = "spl_evidence"
+			b.Heading = "SPL Queries & Evidence"
+			b.Content = "## " + headingForBlock(blocks[i]) + "\n" + b.Content
+		}
+		merged = append(merged, b)
+	}
+	// remove empty blocks
+	out := []reportBlock{}
+	for _, b := range merged {
+		b = normalizeBlock(b)
+		if b.Content == "" && b.Type != "objective" && b.Type != "recommendations" && b.Type != "spl_evidence" && b.Type != "verdict" {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+func renderReportBlocks(blocks []reportBlock) string {
+	var b strings.Builder
+	b.WriteString("# PART 2: INVESTIGATION REPORT\n\n")
+	for _, blk := range blocks {
+		blk = normalizeBlock(blk)
+		if blk.Content == "" && blk.Heading == "" {
+			continue
+		}
+		if blk.Content == "" {
+			continue
+		} // don't emit empty fixed sections
+		b.WriteString("## " + headingForBlock(blk) + "\n")
+		content := blk.Content
+		if blk.Type == "spl_evidence" {
+			// preserve raw markdown (may include fenced spl blocks / markers)
+			b.WriteString(content + "\n\n")
+		} else if blk.Type == "verdict" {
+			// allow either full markdown or plain explanation
+			if strings.Contains(content, "### Verdict") || strings.Contains(content, "### Explanation") {
+				b.WriteString(content + "\n\n")
+			} else {
+				b.WriteString("### Verdict\n[True Positive / False Positive]\n\n### Explanation\n" + content + "\n\n")
+			}
+		} else {
+			b.WriteString(content + "\n\n")
+		}
+	}
+	// Keep an empty report as just the section wrapper; parseReportBlocks
+	// treats it as having no blocks so fresh imports stay untouched.
+	b.WriteString("**End of Investigation Report**\n")
+	return b.String()
+}
+
+func blocksToLegacyMap(blocks []reportBlock) map[string]string {
+	out := map[string]string{}
+	var splParts []string
+	var explParts []string
+	var evidParts []string
+	for _, blk := range blocks {
+		blk = normalizeBlock(blk)
+		c := blk.Content
+		switch blk.Type {
+		case "objective":
+			out["obj"] = c
+		case "spl_evidence":
+			// extract fenced spl and collect remainder as evidence/expl text heuristically
+			out["spl"] = c
+			out["evid"] = c
+			out["expl"] = c
+		case "query_explanation":
+			explParts = append(explParts, c)
+		case "evidence":
+			evidParts = append(evidParts, c)
+		case "findings":
+			out["find"] = c
+		case "verdict":
+			// parse verdict lines
+			for _, ln := range strings.Split(c, "\n") {
+				t := strings.TrimSpace(ln)
+				if strings.EqualFold(t, "True Positive") || strings.EqualFold(t, "False Positive") {
+					out["verdict"] = t
+				}
+			}
+			// explanation is content minus verdict heading markers
+			exp := c
+			exp = strings.ReplaceAll(exp, "### Verdict", "")
+			exp = strings.ReplaceAll(exp, "### Explanation", "")
+			exp = strings.ReplaceAll(exp, "True Positive", "")
+			exp = strings.ReplaceAll(exp, "False Positive", "")
+			out["vexp"] = strings.TrimSpace(exp)
+		case "recommendations":
+			out["rec"] = c
+		default:
+			// append to findings bucket as fallback for old UI
+			if strings.TrimSpace(out["find"]) == "" {
+				out["find"] = c
+			} else {
+				out["find"] = strings.TrimSpace(out["find"]) + "\n\n## " + blk.Heading + "\n" + c
+			}
+		}
+		_ = splParts
+	}
+	if len(explParts) > 0 && strings.TrimSpace(out["expl"]) == "" {
+		out["expl"] = strings.Join(explParts, "\n\n")
+	}
+	if len(evidParts) > 0 && strings.TrimSpace(out["evid"]) == "" {
+		out["evid"] = strings.Join(evidParts, "\n\n")
+	}
+	return out
+}
+
+func hasRealReportContent(blocks []reportBlock) bool {
+	for _, b := range blocks {
+		b = normalizeBlock(b)
+		if strings.TrimSpace(b.Content) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func legacyPayloadToBlocks(d map[string]string) []reportBlock {
+	// convert old fixed payload into blocks
+	blocks := []reportBlock{}
+	if strings.TrimSpace(d["obj"]) != "" {
+		blocks = append(blocks, reportBlock{Type: "objective", Heading: "Investigation Objective", Content: d["obj"]})
+	}
+	// reconstruct spl_evidence from old fields
+	spl := strings.TrimSpace(d["spl"])
+	expl := strings.TrimSpace(d["expl"])
+	evid := strings.TrimSpace(d["evid"])
+	if spl != "" || expl != "" || evid != "" {
+		var parts []string
+		if spl != "" {
+			if strings.Contains(spl, "```") {
+				parts = append(parts, spl)
+			} else {
+				parts = append(parts, "```spl\n"+spl+"\n```")
+			}
+		}
+		if expl != "" {
+			parts = append(parts, "### Explanation\n"+expl)
+		}
+		if evid != "" {
+			parts = append(parts, "### Evidence\n"+evid)
+		}
+		blocks = append(blocks, reportBlock{Type: "spl_evidence", Heading: "SPL Queries & Evidence", Content: strings.Join(parts, "\n\n")})
+	}
+	if strings.TrimSpace(d["find"]) != "" {
+		blocks = append(blocks, reportBlock{Type: "findings", Heading: "Findings and Conclusion", Content: d["find"]})
+	}
+	verdict := strings.TrimSpace(d["verdict"])
+	vexp := strings.TrimSpace(d["vexp"])
+	if verdict != "" || vexp != "" {
+		v := verdict
+		if v == "" {
+			v = "[True Positive / False Positive]"
+		}
+		blocks = append(blocks, reportBlock{Type: "verdict", Heading: "Verdict", Content: "### Verdict\n" + v + "\n\n### Explanation\n" + vexp})
+	}
+	if strings.TrimSpace(d["rec"]) != "" {
+		blocks = append(blocks, reportBlock{Type: "recommendations", Heading: "Recommendations", Content: d["rec"]})
+	}
+	if len(blocks) == 0 {
+		return nil
+	}
+	return blocks
 }
 
 var (
@@ -152,86 +473,33 @@ func loadParts(dir string) (p1, p2 string, ok bool) {
 }
 
 func loadReportData(dir string) (map[string]string, bool) {
+	blocks, ok := loadReportBlocks(dir)
+	if !ok {
+		return nil, false
+	}
+	return blocksToLegacyMap(blocks), true
+}
+
+func loadReportBlocks(dir string) ([]reportBlock, bool) {
 	_, p2, ok := loadParts(dir)
 	if !ok {
 		return nil, false
 	}
-	return parse(p2), true
+	return parseReportBlocks(p2), true
 }
 
 func parse(p2 string) map[string]string {
-	buf := map[string][]string{}
-	cur := ""
-	for _, ln := range strings.Split(p2, "\n") {
-		t := strings.TrimRight(ln, " \r")
-		hit := false
-		for _, s := range secs {
-			if t == s.h {
-				cur, hit = s.k, true
-			}
-		}
-		if hit {
-			continue
-		}
-		if strings.HasPrefix(t, "## 6.") || strings.HasPrefix(t, "**End of Investigation") {
-			cur = ""
-			continue
-		}
-		if cur != "" {
-			buf[cur] = append(buf[cur], ln)
-		}
-	}
-	out := map[string]string{}
-	for _, s := range secs {
-		v := strings.TrimSpace(strings.Join(buf[s.k], "\n"))
-		if s.k == "spl" {
-			// Backward compatible: unwrap a single fenced block. If multiple fenced
-			// blocks are present, preserve the full content.
-			if strings.HasPrefix(v, "```") && strings.Count(v, "```") == 2 {
-				lines := strings.Split(v, "\n")
-				if len(lines) >= 2 {
-					lines = lines[1:]
-					if len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "```" {
-						lines = lines[:len(lines)-1]
-					}
-					v = strings.TrimSpace(strings.Join(lines, "\n"))
-				}
-			}
-		}
-		if v == s.ph {
-			v = ""
-		}
-		out[s.k] = v
-	}
-	return out
+	return blocksToLegacyMap(parseReportBlocks(p2))
 }
 
 func render(d map[string]string) string {
-	var b strings.Builder
-	b.WriteString("# PART 2: INVESTIGATION REPORT\n\n")
-	for _, s := range secs {
-		if s.k == "verdict" {
-			b.WriteString("## 6. Verdict\n")
-		}
-		b.WriteString(s.h + "\n")
-		v := strings.TrimSpace(d[s.k])
-		if v == "" {
-			v = s.ph
-		}
-		if s.k == "spl" {
-			// Support one or more queries. If the user already included fenced blocks,
-			// store as-is to avoid double-wrapping.
-			if strings.HasPrefix(v, "```") {
-				b.WriteString(v + "\n\n")
-			} else {
-				b.WriteString("```spl\n" + v + "\n```\n\n")
-			}
-		} else {
-			b.WriteString(v + "\n\n")
-		}
+	blocks := legacyPayloadToBlocks(d)
+	if len(blocks) == 0 {
+		// keep backward-compatible empty template for legacy callers
+		blocks = defaultReportBlocks()
+		return renderReportBlocks(blocks)
 	}
-	b.WriteString("**End of Investigation Report**\n")
-	return b.String()
+	return renderReportBlocks(blocks)
 }
 
 func dirOf(key string) (string, bool) {
@@ -242,12 +510,28 @@ func dirOf(key string) (string, bool) {
 }
 
 func hasRealContent(d map[string]string) bool {
-	for _, s := range secs {
-		if strings.TrimSpace(d[s.k]) != "" {
+	blocks := legacyPayloadToBlocks(d)
+	if len(blocks) > 0 {
+		return hasRealReportContent(blocks)
+	}
+	for _, v := range d {
+		if strings.TrimSpace(v) != "" {
 			return true
 		}
 	}
 	return false
+}
+
+func referencedScreenshotsInBlocks(blocks []reportBlock) map[string]bool {
+	refs := map[string]bool{}
+	for _, b := range blocks {
+		for _, m := range shotRef.FindAllStringSubmatch(b.Content, -1) {
+			if len(m) > 1 && imgRe.MatchString(m[1]) {
+				refs[m[1]] = true
+			}
+		}
+	}
+	return refs
 }
 
 func referencedScreenshots(d map[string]string) map[string]bool {
@@ -262,13 +546,13 @@ func referencedScreenshots(d map[string]string) map[string]bool {
 	return refs
 }
 
-func cleanupOrphanScreenshots(dir string, d map[string]string) {
+func cleanupOrphanScreenshotsBlocks(dir string, blocks []reportBlock) {
 	sd := filepath.Join(dir, "screenshots")
 	entries, err := os.ReadDir(sd)
 	if err != nil {
 		return
 	}
-	refs := referencedScreenshots(d)
+	refs := referencedScreenshotsInBlocks(blocks)
 	now := time.Now()
 	for _, e := range entries {
 		if e.IsDir() {
@@ -592,6 +876,21 @@ func load(key string) (dir, p1 string, d map[string]string, ok bool) {
 	return dir, p1, parse(p2), true
 }
 
+func loadFull(key string) (dir, p1 string, blocks []reportBlock, ok bool) {
+	dir, ok = dirOf(key)
+	if !ok {
+		return
+	}
+	p1, p2, found := loadParts(dir)
+	if !found {
+		if strings.HasPrefix(key, "ctf/") {
+			return dir, "", []reportBlock{}, true
+		}
+		return dir, "", nil, false
+	}
+	return dir, p1, parseReportBlocks(p2), true
+}
+
 func api(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/ctf/") {
 		handleCTF(w, r, ctfContent)
@@ -670,19 +969,19 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, resp, 200)
 	case "/api/ticket":
-		dir, p1, d, ok := load(key)
+		dir, p1, blocks, ok := loadFull(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
 			return
 		}
-		js(w, map[string]any{"key": key, "meta": parseMeta(p1), "part1": p1, "data": d, "status": readStatus(dir)}, 200)
+		js(w, map[string]any{"key": key, "meta": parseMeta(p1), "part1": p1, "blocks": blocks, "data": blocksToLegacyMap(blocks), "status": readStatus(dir)}, 200)
 	case "/api/save":
 		if strings.HasPrefix(key, "ctf/") && ctfContent != nil {
 			if d, _, ok := ctfDirOf(ctfContent, strings.TrimPrefix(key, "ctf/q")); ok {
 				_ = ensureCTFDir(d)
 			}
 		}
-		dir, p1, _, ok := load(key)
+		dir, p1, _, ok := loadFull(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
 			return
@@ -692,16 +991,59 @@ func api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 409, "ticket is locked; reopen it to edit")
 			return
 		}
-		var d map[string]string
-		if json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&d) != nil {
+		var payload struct {
+			Blocks []reportBlock     `json:"blocks"`
+			Data   map[string]string `json:"data"`
+		}
+		raw, _ := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+		if len(bytes.TrimSpace(raw)) == 0 {
 			fail(w, 400, "bad json")
 			return
 		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			// backward compat: old payload was the data map itself
+			var legacy map[string]string
+			if err2 := json.Unmarshal(raw, &legacy); err2 != nil {
+				fail(w, 400, "bad json")
+				return
+			}
+			payload.Data = legacy
+		}
+		// Backward compat: flat legacy map decodes into empty struct (unknown keys ignored).
+		if len(payload.Blocks) == 0 && len(payload.Data) == 0 {
+			var legacy map[string]string
+			if err := json.Unmarshal(raw, &legacy); err == nil {
+				// Distinguish {} (clear) from legacy content.
+				if len(legacy) > 0 {
+					payload.Data = legacy
+				}
+			}
+		}
+		blocks := payload.Blocks
+		if len(blocks) == 0 && len(payload.Data) > 0 {
+			blocks = legacyPayloadToBlocks(payload.Data)
+		}
+		// normalize and keep non-empty/custom structure
+		norm := make([]reportBlock, 0, len(blocks))
+		for _, b := range blocks {
+			b = normalizeBlock(b)
+			if b.Content == "" {
+				// keep explicitly named custom section? no, drop empty to stay clean
+				continue
+			}
+			norm = append(norm, b)
+		}
+		blocks = norm
 		// Save report only; assignment is immutable after import.
 		isCTFKey := strings.HasPrefix(key, "ctf/")
-		reportSaved := hasRealContent(d)
+		reportSaved := hasRealReportContent(blocks)
 		if !isCTFKey || reportSaved {
-			if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(render(d)), 0o644); err != nil {
+			content := renderReportBlocks(blocks)
+			if !reportSaved {
+				// for non-CTF keep a minimal file (empty report) rather than deleting
+				content = renderReportBlocks([]reportBlock{})
+			}
+			if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(content), 0o644); err != nil {
 				fail(w, 500, "could not save report")
 				return
 			}
@@ -717,7 +1059,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 				_ = os.WriteFile(filepath.Join(dir, "assignment.md"), []byte(strings.TrimSpace(p1)+"\n"), 0o644)
 			}
 		}
-		if v := strings.TrimSpace(d["spl"]); v != "" {
+		legacy := blocksToLegacyMap(blocks)
+		if v := strings.TrimSpace(legacy["spl"]); v != "" {
 			name := "query.spl"
 			if !isCTFKey {
 				name = queryFile(parseMeta(p1))
@@ -729,9 +1072,9 @@ func api(w http.ResponseWriter, r *http.Request) {
 				_ = removeIfPresent(filepath.Join(dir, "query.spl"))
 			}
 		}
-		cleanupOrphanScreenshots(dir, d)
+		cleanupOrphanScreenshotsBlocks(dir, blocks)
 		startedDraft := false
-		if st.Status == "open" && hasRealContent(d) {
+		if st.Status == "open" && reportSaved {
 			st.Status = "draft"
 			writeStatus(dir, st)
 			startedDraft = true
@@ -754,7 +1097,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "CTF progress is managed through flag submission")
 			return
 		}
-		dir, _, d, ok := load(key)
+		dir, _, blocks, ok := loadFull(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
 			return
@@ -765,8 +1108,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		action := ""
 		switch in.Status {
 		case "closed":
-			if d["spl"] == "" || d["find"] == "" || !strings.Contains(d["evid"], "![") {
-				fail(w, 400, "Submit needs SPL, Findings, and at least one screenshot.")
+			legacy := blocksToLegacyMap(blocks)
+			hasScreenshot := strings.Contains(legacy["evid"], "![") || strings.Contains(legacy["spl"], "screenshots/")
+			if !hasRealReportContent(blocks) || !hasScreenshot {
+				fail(w, 400, "Submit needs report content and at least one screenshot.")
 				return
 			}
 			if st.Status == "draft" {
@@ -873,14 +1218,17 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, resp, 200)
 	case "/api/report":
-		_, p1, d, ok := load(key)
+		_, p1, blocks, ok := loadFull(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
 			return
 		}
 		m := parseMeta(p1)
 		kind := strings.TrimSpace(r.URL.Query().Get("kind"))
-		part2 := strings.TrimSpace(render(d))
+		part2 := strings.TrimSpace(renderReportBlocks(blocks))
+		if !hasRealReportContent(blocks) {
+			part2 = strings.TrimSpace(renderReportBlocks([]reportBlock{}))
+		}
 		base := slug(m.ID + " " + m.Title)
 		if strings.HasPrefix(key, "ctf/") {
 			base = "ctf-" + strings.TrimPrefix(key, "ctf/q")

@@ -359,12 +359,13 @@ func handleCTF(w http.ResponseWriter, r *http.Request, bank *ctfBank) {
 		}
 		q := bank.byNum[n]
 		v := ctfQuestionViewOf(q, dir, true)
-		_, p1, d, _ := load(key)
+		_, p1, blocks, _ := loadFull(key)
 		js(w, map[string]any{
 			"question":    v,
 			"bonusPrompt": q.BonusInstruct,
 			"part1":       p1,
-			"data":        d,
+			"blocks":      blocks,
+			"data":        blocksToLegacyMap(blocks),
 		}, 200)
 	case "/api/ctf/hint":
 		if n == "" || bank.byNum[n] == nil {

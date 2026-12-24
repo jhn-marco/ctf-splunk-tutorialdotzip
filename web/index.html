@@ -611,13 +611,13 @@ textarea.textarea.missing{border-color:#D8A0A0;background:#FCF7F7}
               <p class="panel-sub" id="reportSub">Document your findings. Changes are saved automatically.</p>
             </div>
             <div class="progress">
-              <span class="progress-text" id="progressText">0/5 required</span>
+              <span class="progress-text" id="progressText">0/2 ready</span>
               <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
             </div>
           </div>
           <div id="reportForm"></div>
           <div class="report-footer">
-            <div class="footer-note" id="footerNote">Required for submission: SPL query, findings, and at least one screenshot.</div>
+            <div class="footer-note" id="footerNote">Required for submission: report content and at least one screenshot.</div>
           </div>
         </section>
       </div>
@@ -664,17 +664,14 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SHOT_RE = /!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g;
 
-const FIELDS = [
-  { key:'obj',  label:'Investigation objective', hint:'State what you are trying to confirm or investigate.', required:true,  placeholder:'Describe the objective, scope, and expected outcome.' },
-  { key:'spl',  label:'SPL query', hint:'The SPL query used for this investigation step.', required:true, placeholder:'index=... | ...', mono:true, querySet:true },
-  { key:'expl', label:'Query explanation', hint:'Explain how this query works and why it answers the objective.', required:true, placeholder:'Explain the logic, key fields, and commands used.', querySet:true },
-  { key:'evid', label:'Screenshots / evidence', hint:'Attach screenshots or paste images for this query. At least one screenshot is required before submission.', required:true, placeholder:'Add notes about the evidence, and paste or upload screenshots.', evidence:true, querySet:true },
-  { key:'find', label:'Findings and conclusion', hint:'Summarize the results and the conclusion.', required:true, placeholder:'Document the actual results, notable activity, and outcome.' },
-  { key:'verdict', label:'Verdict', hint:'Mark the result as a true positive or false positive.', required:false, placeholder:'' },
-  { key:'vexp',  label:'Explanation', hint:'Explain why it is a true positive or false positive.', required:false, placeholder:'Explain the reasoning for the verdict.' },
-  { key:'rec',  label:'Recommendations', hint:'Practical next steps based on the findings.', required:true, placeholder:'List concrete follow-up actions or monitoring recommendations.' }
+const BLOCK_PRESETS = [
+  { type:'objective', label:'Investigation objective *', heading:'Investigation Objective' },
+  { type:'spl_evidence', label:'SPL queries & evidence', heading:'SPL Queries & Evidence' },
+  { type:'findings', label:'Findings and conclusion', heading:'Findings and Conclusion' },
+  { type:'verdict', label:'Verdict (optional)', heading:'Verdict' },
+  { type:'recommendations', label:'Recommendations *', heading:'Recommendations' },
+  { type:'custom', label:'Custom markdown section', heading:'Custom section' }
 ];
-
 let tickets = [];
 let activeTab = 'open';
 let currentKey = null;
@@ -1023,8 +1020,9 @@ async function refresh(selectKey) {
     else renderList();
   }
 }
-let querySets = [{ spl:'', expl:'', evid:'' }];
 let collapsedQuerySets = new Set();
+let reportBlocks = [];
+let pendingPickKey = null;
 
 function showEmpty() {
   $('emptyState').style.display = 'flex';
@@ -1046,8 +1044,8 @@ function showEmpty() {
       <p>Import an assignment brief (Part 1) to create a local ticket. The app creates a separate report template (Part 2) automatically.</p>
       <div class="empty-steps">
         <div class="empty-step"><span class="step-num">1</span><span>Import assignment Part 1 markdown.</span></div>
-        <div class="empty-step"><span class="step-num">2</span><span>Review the brief and complete the generated report.</span></div>
-        <div class="empty-step"><span class="step-num">3</span><span>Submit when the required fields and evidence are ready.</span></div>
+        <div class="empty-step"><span class="step-num">2</span><span>Add report sections and document your investigation.</span></div>
+        <div class="empty-step"><span class="step-num">3</span><span>Submit when the report and evidence are ready.</span></div>
       </div>`;
   }
   setSaveState('Ready', '');
@@ -1062,121 +1060,63 @@ async function closeTicket() {
   showEmpty();
   renderList();
 }
-function fieldValue(key) { const el = document.getElementById('f_' + key); return el ? el.value : ''; }
-function parseQuerySets(data) {
-  const spl = (data.spl || '').trim();
-  const expl = (data.expl || '').trim();
-  const evid = (data.evid || '').trim();
-  // New format: sections marked by "--- Query N ---"
-  const marker = /^\s*--- Query \d+ ---\s*$/m;
-  const hasMarkers = marker.test(spl) || marker.test(expl) || marker.test(evid);
-  if (hasMarkers) {
-    const splitMarked = (text) => {
-      const parts = String(text || '').split(/\n?\s*--- Query \d+ ---\s*\n?/).map(s => s.trim());
-      // Drop the leading empty part produced when content starts with a marker.
-      if (parts.length && !parts[0]) parts.shift();
-      // Drop a trailing empty part (can appear from a trailing marker/newline).
-      while (parts.length > 1 && !parts[parts.length - 1]) parts.pop();
-      return parts;
-    };
-    const splParts = splitMarked(spl);
-    const explParts = splitMarked(expl);
-    const evidParts = splitMarked(evid);
-    const n = Math.max(splParts.length, explParts.length, evidParts.length, 1);
-    const sets = [];
-    for (let i = 0; i < n; i++) sets.push({ spl: splParts[i] || '', expl: explParts[i] || '', evid: evidParts[i] || '' });
-    // Guard: if parsing produced an extra empty leading set, collapse it.
-    if (sets.length > 1 && !sets[0].spl && !sets[0].expl && !sets[0].evid) sets.shift();
-    return sets.length ? sets : [{ spl:'', expl:'', evid:'' }];
-  }
-  return [{ spl: data.spl || '', expl: data.expl || '', evid: data.evid || '' }];
-}
-function syncQuerySetsFromDom() {
-  querySets = querySets.map((set, i) => ({
-    spl: fieldValue('spl_' + i) || set.spl || '',
-    expl: fieldValue('expl_' + i) || set.expl || '',
-    evid: fieldValue('evid_' + i) || set.evid || ''
-  }));
-}
-function serializeQuerySets() {
-  syncQuerySetsFromDom();
-  if (querySets.length === 1) {
-    return { spl: querySets[0].spl || '', expl: querySets[0].expl || '', evid: querySets[0].evid || '' };
-  }
-  const join = (key) => querySets.map((s, i) => `--- Query ${i + 1} ---\n${(s[key] || '').trim()}`).join('\n\n').trim();
-  return { spl: join('spl'), expl: join('expl'), evid: join('evid') };
+
+function defaultHeadingForType(type) {
+  const p = BLOCK_PRESETS.find(x => x.type === type);
+  return p ? p.heading : 'Custom section';
 }
 
-function collectData() {
-  const out = {};
-  FIELDS.forEach(f => {
-    if (f.querySet) return;
-    out[f.key] = fieldValue(f.key);
-  });
-  Object.assign(out, serializeQuerySets());
-  return out;
+function normalizeBlock(b) {
+  return {
+    type: b.type || 'custom',
+    heading: b.heading || defaultHeadingForType(b.type || 'custom'),
+    content: (b.content || '').toString()
+  };
 }
-function hasScreenshot(text) { return /!\[[^\]]*\]\(screenshots\/[0-9]+\.[a-z]+\)/.test(text || ''); }
-function shotNames(text) {
-  return [...String(text || '').matchAll(SHOT_RE)].map(m => m[2]);
+
+function ensureReportBlocks(blocks) {
+  return Array.isArray(blocks) ? blocks.map(normalizeBlock) : [];
 }
-function allScreenshotNames() {
-  const names = new Set();
-  querySets.forEach((_, i) => shotNames(fieldValue('evid_' + i)).forEach(n => names.add(n)));
-  return names;
+
+function blockTemplate(type) {
+  const preset = BLOCK_PRESETS.find(p => p.type === type) || BLOCK_PRESETS[BLOCK_PRESETS.length - 1];
+  if (type === 'verdict') {
+    return { type, heading: preset.heading, content: '', _verdict: '', _explanation: '' };
+  }
+  if (type === 'spl_evidence') {
+    return { type, heading: preset.heading, content: '', _sets: [{ spl: '', expl: '', evid: '' }] };
+  }
+  return { type, heading: preset.heading, content: '' };
 }
-function anyScreenshot() { return querySets.some((s, i) => hasScreenshot(fieldValue('evid_' + i) || s.evid || '')); }
-function allQueriesFilled() { return querySets.length > 0 && querySets.every((s, i) => (fieldValue('spl_' + i) || s.spl || '').trim()); }
-function allExplanationsFilled() { return querySets.length > 0 && querySets.every((s, i) => (fieldValue('expl_' + i) || s.expl || '').trim()); }
-function completionInfo() {
-  let total = 0, done = 0;
-  // objective
-  total++; if (fieldValue('obj').trim()) done++;
-  // query sets: each needs spl+expl, and at least one screenshot overall
-  querySets.forEach((set, i) => {
-    total++; if ((fieldValue('spl_' + i) || set.spl || '').trim()) done++;
-    total++; if ((fieldValue('expl_' + i) || set.expl || '').trim()) done++;
-  });
-  total++; if (anyScreenshot()) done++;
-  // findings + recommendations
-  total++; if (fieldValue('find').trim()) done++;
-  total++; if (fieldValue('rec').trim()) done++;
-  return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+
+function parseBlocksFromTicket(ticket) {
+  const src = ticket || {};
+  if (Array.isArray(src.blocks) && src.blocks.length) return ensureReportBlocks(src.blocks);
+  // Fallback for legacy flat data payloads.
+  const d = src.data || {};
+  const blocks = [];
+  if ((d.obj || '').trim()) blocks.push({ type: 'objective', heading: 'Investigation Objective', content: d.obj });
+  if ((d.spl || '').trim() || (d.expl || '').trim() || (d.evid || '').trim()) {
+    const sets = parseQuerySets(d);
+    const content = serializeQuerySetsForBlock(sets);
+    if (content) blocks.push({ type: 'spl_evidence', heading: 'SPL Queries & Evidence', content });
+  }
+  if ((d.find || '').trim()) blocks.push({ type: 'findings', heading: 'Findings and Conclusion', content: d.find });
+  if ((d.verdict || '').trim() || (d.vexp || '').trim()) {
+    const v = (d.verdict || '').trim();
+    const e = (d.vexp || '').trim();
+    blocks.push({
+      type: 'verdict', heading: 'Verdict',
+      content: `### Verdict\n${v}\n\n### Explanation\n${e}`.trim(),
+      _verdict: v, _explanation: e
+    });
+  }
+  if ((d.rec || '').trim()) blocks.push({ type: 'recommendations', heading: 'Recommendations', content: d.rec });
+  return blocks;
 }
-function updateProgress() {
-  const info = completionInfo();
-  $('progressText').textContent = `${info.done}/${info.total} ${mode === 'ctf' ? 'filled (optional)' : 'required'}`;
-  $('progressFill').style.width = info.pct + '%';
-}
-function markMissing(missing) {
-  FIELDS.forEach(f => {
-    if (f.querySet) return;
-    const el = document.getElementById('f_' + f.key);
-    if (el) el.classList.toggle('missing', missing.includes(f.key));
-  });
-  querySets.forEach((_, i) => {
-    const spl = document.getElementById('f_spl_' + i);
-    const expl = document.getElementById('f_expl_' + i);
-    const evid = document.getElementById('f_evid_' + i);
-    if (spl) spl.classList.toggle('missing', missing.includes('spl') && !spl.value.trim());
-    if (expl) expl.classList.toggle('missing', missing.includes('expl') && !expl.value.trim());
-    if (evid) evid.classList.toggle('missing', missing.includes('evid') && !anyScreenshot());
-  });
-}
-function validateForSubmit() {
-  if (mode === 'ctf') { markMissing([]); return []; }
-  const missing = [];
-  if (!allQueriesFilled()) missing.push('spl');
-  if (!allExplanationsFilled()) missing.push('expl');
-  if (!fieldValue('find').trim()) missing.push('find');
-  if (!anyScreenshot()) missing.push('evid');
-  markMissing(missing);
-  return missing;
-}
-function missingLabels(keys) {
-  const map = { spl:'SPL query (for each query set)', expl:'Query explanation (for each query set)', find:'Findings and conclusion', evid:'at least one screenshot' };
-  return keys.map(k => map[k] || k);
-}
+
+function escapeHtmlAttr(s) { return esc(s).replace(/'/g, '&#39;'); }
+
 function renderMeta(meta, status) {
   const items = [
     ['Level', meta.level],
@@ -1191,70 +1131,474 @@ function renderMeta(meta, status) {
       <span class="meta-value ${mono ? 'mono' : ''}">${esc(value)}</span>
     </div>`).join('') || '<div class="meta-item"><span class="meta-label">Assignment</span><span class="meta-value">No metadata</span></div>';
 }
-function reportField(field, value) {
-  const required = field.required ? '<span class="req">*</span>' : '<span class="opt">(optional)</span>';
-  return `
-    <div class="field" id="block_${esc(field.key)}">
-      <div>
-        <label class="section-title" for="f_${esc(field.key)}">${esc(field.label)} ${required}</label>
-        <p class="section-hint">${esc(field.hint)}</p>
-      </div>
-      <textarea id="f_${esc(field.key)}" class="textarea ${field.mono ? 'mono' : ''}" placeholder="${esc(field.placeholder || '')}" ${locked ? 'disabled' : ''} aria-label="${esc(field.label)}">${esc(value)}</textarea>
-    </div>`;
-}
-function renderReport(data) {
-  querySets = parseQuerySets(data);
+
+function renderReport(ticket) {
+  reportBlocks = parseBlocksFromTicket(ticket || {});
   collapsedQuerySets = new Set();
-  const objField = FIELDS.find(f => f.key === 'obj');
-  const findField = FIELDS.find(f => f.key === 'find');
-  const verdictField = FIELDS.find(f => f.key === 'verdict');
-  const vexpField = FIELDS.find(f => f.key === 'vexp');
-  const recField = FIELDS.find(f => f.key === 'rec');
-  const verdict = String(data.verdict || '').trim();
+  pendingPickKey = null;
+  renderReportBlocks();
+}
 
-  let html = '';
-  // Objective
-  html += `<div class="report-section" id="sec-obj">${reportField(objField, data.obj || '')}</div>`;
-
-  // Query sets
-  html += `<div class="report-section" id="sec-queries">
-    <div class="section-head" style="margin-bottom:12px">
-      <div>
-        <h3 class="section-title">SPL queries & evidence <span class="req">*</span></h3>
-        <p class="section-hint">Add one or more query sets. Each set includes an SPL query, explanation, and screenshots/evidence.</p>
-      </div>
-      <button type="button" class="btn btn-sm" id="addQuerySetBtn" ${locked ? 'disabled' : ''}>Add query set</button>
-    </div>
-    <div id="querySetsWrap">${renderQuerySets()}</div>
-  </div>`;
-
-  // Findings, verdict, recommendations
-  html += `<div class="report-section" id="sec-find">${reportField(findField, data.find || '')}</div>`;
-  html += `
-    <div class="report-section" id="sec-verdict">
-      <div class="verdict-block">
+function renderReportBlocks() {
+  const quickAdd = !locked
+    ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${BLOCK_PRESETS.map(p => `<button type="button" class="btn btn-sm" data-add-block="${p.type}">+ ${esc(p.label)}</button>`).join('')}</div>`
+    : '';
+  let html = `
+    <div class="report-section" style="padding:14px 20px;border-bottom:1px solid var(--border-light);background:var(--surface)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div>
-          <h3 class="section-title">Verdict <span class="opt">(optional)</span></h3>
-          <p class="section-hint">Mark whether this result is a true positive or false positive, then explain why.</p>
+          <div class="section-title" style="margin-bottom:4px">Report sections</div>
+          <p class="section-hint" style="margin:0">Add only the sections you need. Your report saves as markdown.</p>
         </div>
-        <input type="hidden" id="f_verdict" value="${esc(verdict)}">
-        <div class="verdict-buttons" role="group" aria-label="Verdict">
-          <button type="button" class="verdict-btn tp ${verdict === 'True Positive' ? 'active' : ''}" data-verdict="True Positive" ${locked ? 'disabled' : ''}>True positive</button>
-          <button type="button" class="verdict-btn fp ${verdict === 'False Positive' ? 'active' : ''}" data-verdict="False Positive" ${locked ? 'disabled' : ''}>False positive</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="clearVerdictBtn" ${locked || !verdict ? 'disabled' : ''}>Clear</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <select id="addBlockType" class="input" style="width:auto;min-width:220px" ${locked ? 'disabled' : ''}>
+            ${BLOCK_PRESETS.map(p => `<option value="${p.type}">${esc(p.label)}</option>`).join('')}
+          </select>
+          <button type="button" class="btn btn-primary btn-sm" id="addBlockBtn" ${locked ? 'disabled' : ''}>Add section</button>
         </div>
-        <div style="margin-top:14px">${reportField(vexpField, data.vexp || '')}</div>
       </div>
+      ${quickAdd}
     </div>`;
-  html += `<div class="report-section" id="sec-rec">${reportField(recField, data.rec || '')}</div>`;
+
+  if (!reportBlocks.length) {
+    html += `<div class="report-section"><div class="empty-list" style="padding:18px;border:1px dashed var(--border);border-radius:8px;background:var(--surface-muted)">No report sections yet. Click <strong>Add section</strong> to start.</div></div>`;
+  }
+
+  reportBlocks.forEach((block, idx) => {
+    html += renderBlock(block, idx);
+  });
 
   $('reportForm').innerHTML = html + '<input type="file" id="pick" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>';
-
-  bindReportFields(data);
-  bindQuerySetControls();
+  bindReportBlocks();
   renderAllThumbs();
   updateProgress();
   validateForSubmit();
+}
+
+function renderBlock(block, idx) {
+  const b = reportBlocks[idx];
+  const type = b.type || 'custom';
+  const heading = b.heading || defaultHeadingForType(type);
+  const removeBtn = !locked ? `<button type="button" class="btn btn-sm btn-danger-text" data-remove-block="${idx}">Remove</button>` : '';
+  const upBtn = !locked ? `<button type="button" class="btn btn-sm" data-move-block="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>` : '';
+  const downBtn = !locked ? `<button type="button" class="btn btn-sm" data-move-block="${idx}" data-dir="1" ${idx === reportBlocks.length - 1 ? 'disabled' : ''}>↓</button>` : '';
+  const headingInput = (type === 'custom')
+    ? `<input id="blk_heading_${idx}" class="input" type="text" value="${esc(heading)}" placeholder="Section heading" ${locked ? 'disabled' : ''} style="max-width:420px;font-weight:600">`
+    : `<div class="section-title" style="margin:0">${esc(heading)}</div>`;
+
+  let body = '';
+  if (type === 'spl_evidence') {
+    if (!Array.isArray(b._sets) || !b._sets.length) {
+      b._sets = parseQuerySetsFromBlockContent(b.content || '');
+    }
+    body = `
+      <p class="section-hint">Add SPL queries and evidence. Paste screenshots into evidence or use Add screenshot.</p>
+      <div id="querySetsWrap_${idx}">${renderQuerySetsForBlock(idx)}</div>
+      <div style="margin-top:10px">
+        <button type="button" class="btn btn-sm" id="addQuerySetBtn_${idx}" ${locked ? 'disabled' : ''}>+ Add query set</button>
+      </div>`;
+  } else if (type === 'verdict') {
+    const parsed = parseVerdictContent(b.content || '');
+    if (b._verdict === undefined) b._verdict = parsed.verdict;
+    if (b._explanation === undefined) b._explanation = parsed.explanation;
+    const verdict = b._verdict || '';
+    const explanation = b._explanation || '';
+    body = `
+      <p class="section-hint">Optional. Mark as True Positive or False Positive and explain why.</p>
+      <div class="verdict-row" role="group" aria-label="Verdict" style="display:flex;gap:8px;margin-bottom:10px">
+        <button type="button" class="verdict-btn ${verdict === 'True Positive' ? 'active tp' : ''}" data-verdict-block="${idx}" data-verdict="True Positive" ${locked ? 'disabled' : ''}>True Positive</button>
+        <button type="button" class="verdict-btn ${verdict === 'False Positive' ? 'active fp' : ''}" data-verdict-block="${idx}" data-verdict="False Positive" ${locked ? 'disabled' : ''}>False Positive</button>
+        <button type="button" class="btn btn-sm" data-verdict-clear="${idx}" ${locked ? 'disabled' : ''}>Clear</button>
+      </div>
+      <label class="section-title" for="blk_vexp_${idx}">Explanation <span class="opt">(optional)</span></label>
+      <textarea id="blk_vexp_${idx}" class="textarea" data-verdict-explanation="${idx}" rows="4" placeholder="Explain why this is a true/false positive..." ${locked ? 'disabled' : ''}>${esc(explanation)}</textarea>`;
+  } else {
+    const placeholder = type === 'objective' ? 'Describe what you intend to investigate.'
+      : type === 'findings' ? 'Summarize the actual results and what they mean.'
+      : type === 'recommendations' ? 'List concrete next steps or mitigations.'
+      : 'Write markdown content for this section...';
+    const rows = type === 'objective' ? 4 : type === 'recommendations' ? 4 : 6;
+    body = `<textarea id="blk_content_${idx}" class="textarea" data-block-content="${idx}" rows="${rows}" placeholder="${esc(placeholder)}" ${locked ? 'disabled' : ''}>${esc(b.content || '')}</textarea>`;
+  }
+
+  return `
+    <div class="report-section" data-block-index="${idx}">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px">
+        <div style="min-width:0;flex:1">${headingInput}
+          ${type !== 'custom' ? `<p class="section-hint" style="margin:4px 0 0">${esc(blockHint(type))}</p>` : '<p class="section-hint" style="margin:4px 0 0">Custom heading and markdown body.</p>'}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${upBtn}${downBtn}${removeBtn}</div>
+      </div>
+      ${body}
+    </div>`;
+}
+
+function blockHint(type) {
+  switch (type) {
+    case 'objective': return 'State the investigation goal and scope.';
+    case 'spl_evidence': return 'Document the query and supporting evidence.';
+    case 'findings': return 'Summarize what the evidence shows.';
+    case 'verdict': return 'Optional classification and reasoning.';
+    case 'recommendations': return 'Concrete follow-up actions.';
+    default: return '';
+  }
+}
+
+function addBlock(type) {
+  if (locked) return;
+  syncAllBlocksFromDom();
+  const b = blockTemplate(type);
+  reportBlocks.push(b);
+  renderReportBlocks();
+  const idx = reportBlocks.length - 1;
+  const focusEl = type === 'spl_evidence' ? $('f_b' + idx + '_spl_0')
+    : type === 'verdict' ? $('blk_vexp_' + idx)
+    : type === 'custom' ? $('blk_heading_' + idx)
+    : $('blk_content_' + idx);
+  if (focusEl) focusEl.focus();
+  scheduleSave();
+}
+
+async function removeBlock(idx) {
+  if (locked || !reportBlocks[idx]) return;
+  syncAllBlocksFromDom();
+  const hasContent = isBlockNonEmpty(reportBlocks[idx]);
+  if (hasContent) {
+    const ok = await confirmDialog({
+      title: 'Remove this section?',
+      message: 'The section content will be removed from the report. Screenshots referenced only by this section will be deleted from the ticket folder.',
+      okText: 'Remove section',
+      danger: true
+    });
+    if (!ok) return;
+  }
+  reportBlocks.splice(idx, 1);
+  collapsedQuerySets = new Set();
+  renderReportBlocks();
+  scheduleSave();
+  cleanupRemovedScreenshots();
+}
+
+function moveBlock(idx, dir) {
+  if (locked) return;
+  const target = idx + dir;
+  if (target < 0 || target >= reportBlocks.length) return;
+  syncAllBlocksFromDom();
+  [reportBlocks[idx], reportBlocks[target]] = [reportBlocks[target], reportBlocks[idx]];
+  collapsedQuerySets = new Set();
+  renderReportBlocks();
+  scheduleSave();
+}
+
+function parseVerdictContent(content) {
+  const text = String(content || '');
+  let verdict = '';
+  const m = text.match(/#{2,3}\s*Verdict\s*\n([\s\S]*?)(?:\n#{2,3}\s*Explanation\b|$)/i);
+  if (m) {
+    const v = m[1].trim();
+    if (/true positive/i.test(v)) verdict = 'True Positive';
+    else if (/false positive/i.test(v)) verdict = 'False Positive';
+  } else {
+    if (/^\s*true positive\s*$/im.test(text)) verdict = 'True Positive';
+    if (/^\s*false positive\s*$/im.test(text)) verdict = 'False Positive';
+  }
+  let explanation = '';
+  const em = text.match(/#{2,3}\s*Explanation\s*\n([\s\S]*)$/i);
+  if (em) explanation = em[1].trim();
+  else if (!m) explanation = text.trim();
+  if (explanation === '[Explain why this is a true positive or false positive.]') explanation = '';
+  return { verdict, explanation };
+}
+
+function serializeVerdictBlock(idx) {
+  const b = reportBlocks[idx];
+  if (!b) return '';
+  const parsed = parseVerdictContent(b.content || '');
+  const verdict = b._verdict !== undefined ? b._verdict : parsed.verdict;
+  const expEl = document.getElementById('blk_vexp_' + idx);
+  const explanation = expEl ? expEl.value : (b._explanation !== undefined ? b._explanation : parsed.explanation);
+  if (!verdict && !String(explanation || '').trim()) return '';
+  return `### Verdict\n${verdict || ''}\n\n### Explanation\n${String(explanation || '').trim()}`.trim();
+}
+
+function splitByQueryMarkers(text) {
+  const s = String(text || '').trim();
+  if (!s) return [];
+  const re = /^\s*---\s*Query\s+\d+\s*---\s*$/m;
+  if (!re.test(s)) return [s];
+  const parts = s.split(re).map(x => x.trim());
+  if (parts.length && !parts[0]) parts.shift();
+  while (parts.length && !parts[parts.length - 1]) parts.pop();
+  return parts;
+}
+
+function classifyLegacyHeading(h) {
+  const label = String(h || '').toLowerCase().replace(/^\d+[\.\)]\s*/, '').trim();
+  if (/^(query\s+)?explanation$/.test(label)) return 'expl';
+  if (/^(screenshots?\s*\/?\s*)?evidence$/.test(label)) return 'evid';
+  if (/^spl\s+quer/.test(label) || /^queries\b/.test(label)) return 'spl';
+  return '';
+}
+
+function stripOuterSplFence(text) {
+  let s = String(text || '').trim();
+  if (/^```/.test(s) && /```\s*$/.test(s)) {
+    s = s.replace(/^```(?:spl)?\s*\n?/i, '').replace(/\n?```\s*$/, '').trim();
+  }
+  return s;
+}
+
+function parseLegacyMergedQueryBlock(text) {
+  const sections = { spl: [], expl: [], evid: [] };
+  let cur = 'spl';
+  for (const line of String(text || '').split('\n')) {
+    const hm = line.match(/^##\s+(.+?)\s*$/);
+    const kind = hm ? classifyLegacyHeading(hm[1]) : '';
+    if (kind) { cur = kind; continue; }
+    sections[cur].push(line);
+  }
+  const splParts = splitByQueryMarkers(stripOuterSplFence(sections.spl.join('\n')));
+  const explParts = splitByQueryMarkers(sections.expl.join('\n').trim());
+  const evidParts = splitByQueryMarkers(sections.evid.join('\n').trim());
+  const n = Math.max(splParts.length, explParts.length, evidParts.length, 1);
+  const sets = [];
+  for (let i = 0; i < n; i++) {
+    sets.push({ spl: splParts[i] || '', expl: explParts[i] || '', evid: evidParts[i] || '' });
+  }
+  return sets;
+}
+
+function parseQueryChunk(chunkRaw) {
+  const chunk = String(chunkRaw || '').trim();
+  if (!chunk) return { spl: '', expl: '', evid: '' };
+  let spl = '';
+  let rest = chunk;
+  const fm = chunk.match(/```(?:spl)?[^\n]*\n([\s\S]*?)```/i);
+  if (fm) {
+    spl = fm[1].trim();
+    rest = (chunk.slice(0, fm.index) + chunk.slice(fm.index + fm[0].length)).trim();
+  }
+  const buf = { rest: [], expl: [], evid: [] };
+  let cur = 'rest';
+  for (const line of rest.split('\n')) {
+    const hm = line.match(/^#{2,3}\s+(.+?)\s*$/);
+    const kind = hm ? classifyLegacyHeading(hm[1]) : '';
+    if (kind === 'expl') { cur = 'expl'; continue; }
+    if (kind === 'evid') { cur = 'evid'; continue; }
+    buf[cur].push(line);
+  }
+  let expl = buf.expl.join('\n').trim();
+  let evid = buf.evid.join('\n').trim();
+  const leftover = buf.rest.join('\n').trim();
+  if (leftover) {
+    if (!spl) spl = stripOuterSplFence(leftover);
+    else if (!expl) {
+      if (/!\[[^\]]*\]\(screenshots\//.test(leftover) && !/[a-zA-Z]{4,}/.test(leftover.replace(/!\[[^\]]*\]\([^)]+\)/g, ''))) evid = evid || leftover;
+      else expl = leftover;
+    } else if (!evid) {
+      evid = leftover;
+    }
+  }
+  return { spl, expl, evid };
+}
+
+function parseQuerySetsFromBlockContent(content) {
+  const text = String(content || '').trim();
+  if (!text) return [{ spl: '', expl: '', evid: '' }];
+  // Legacy merged format: top-level "## Query Explanation" / "## Screenshots / Evidence" sections.
+  if (/^##\s+(?:\d+[\.\)]\s*)?(?:Query\s+)?Explanation\s*$/im.test(text)
+      || /^##\s+(?:\d+[\.\)]\s*)?(?:Screenshots?\s*\/?\s*)?Evidence\s*$/im.test(text)) {
+    return parseLegacyMergedQueryBlock(text);
+  }
+  const chunks = splitByQueryMarkers(text);
+  const sets = (chunks.length ? chunks : [text]).map(parseQueryChunk);
+  return sets.length ? sets : [{ spl: '', expl: '', evid: '' }];
+}
+
+// Legacy flat-data query set parser (used only when a response has no blocks array).
+function parseQuerySets(data) {
+  const d = data || {};
+  const spl = String(d.spl || '').trim();
+  const expl = String(d.expl || '').trim();
+  const evid = String(d.evid || '').trim();
+  const marker = /^\s*--- Query \d+ ---\s*$/m;
+  if (marker.test(spl) || marker.test(expl) || marker.test(evid)) {
+    const splParts = splitByQueryMarkers(spl);
+    const explParts = splitByQueryMarkers(expl);
+    const evidParts = splitByQueryMarkers(evid);
+    const n = Math.max(splParts.length, explParts.length, evidParts.length, 1);
+    const sets = [];
+    for (let i = 0; i < n; i++) {
+      sets.push({ spl: splParts[i] || '', expl: explParts[i] || '', evid: evidParts[i] || '' });
+    }
+    return sets.length ? sets : [{ spl: '', expl: '', evid: '' }];
+  }
+  return [{ spl, expl, evid }];
+}
+
+function serializeQuerySetsForBlock(sets) {
+  const clean = ((sets && sets.length) ? sets : [{ spl: '', expl: '', evid: '' }]).map(s => ({
+    spl: (s.spl || '').trim(),
+    expl: (s.expl || '').trim(),
+    evid: (s.evid || '').trim()
+  }));
+  const nonEmpty = clean.filter(s => s.spl || s.expl || s.evid);
+  if (!nonEmpty.length) return '';
+  const parts = clean.map((s, i) => {
+    const lines = [];
+    lines.push('```spl');
+    lines.push(s.spl || '');
+    lines.push('```');
+    lines.push('');
+    lines.push('### Query Explanation');
+    lines.push(s.expl || '');
+    lines.push('');
+    lines.push('### Evidence');
+    lines.push(s.evid || '');
+    const chunk = lines.join('\n').trim();
+    return clean.length > 1 ? `--- Query ${i + 1} ---\n${chunk}` : chunk;
+  });
+  return parts.join('\n\n').trim();
+}
+
+function getBlockSets(blockIdx) {
+  const b = reportBlocks[blockIdx];
+  if (!b) return [{ spl: '', expl: '', evid: '' }];
+  if (!Array.isArray(b._sets) || !b._sets.length) b._sets = parseQuerySetsFromBlockContent(b.content || '');
+  return b._sets;
+}
+
+function setBlockSets(blockIdx, sets) {
+  if (reportBlocks[blockIdx]) reportBlocks[blockIdx]._sets = (sets && sets.length) ? sets : [{ spl: '', expl: '', evid: '' }];
+}
+
+function inputValueOr(id, fallback) {
+  const el = document.getElementById(id);
+  return el ? el.value : (fallback || '');
+}
+
+function syncQuerySetsFromDom(blockIdx) {
+  const block = reportBlocks[blockIdx];
+  if (!block || block.type !== 'spl_evidence') return;
+  if (!$('querySetsWrap_' + blockIdx)) return;
+  const sets = getBlockSets(blockIdx);
+  setBlockSets(blockIdx, sets.map((set, i) => ({
+    spl: inputValueOr(`f_b${blockIdx}_spl_${i}`, set.spl),
+    expl: inputValueOr(`f_b${blockIdx}_expl_${i}`, set.expl),
+    evid: inputValueOr(`f_b${blockIdx}_evid_${i}`, set.evid)
+  })));
+}
+
+function syncBlockFromDom(idx) {
+  const b = reportBlocks[idx];
+  if (!b) return;
+  const headingEl = document.getElementById('blk_heading_' + idx);
+  if (headingEl) b.heading = headingEl.value;
+  if (b.type === 'spl_evidence') {
+    syncQuerySetsFromDom(idx);
+    b.content = serializeQuerySetsForBlock(getBlockSets(idx));
+  } else if (b.type === 'verdict') {
+    const exp = document.getElementById('blk_vexp_' + idx);
+    if (exp) b._explanation = exp.value;
+    b.content = serializeVerdictBlock(idx);
+  } else {
+    const el = document.getElementById('blk_content_' + idx);
+    if (el) b.content = el.value;
+  }
+}
+
+function syncAllBlocksFromDom() {
+  reportBlocks.forEach((_, idx) => syncBlockFromDom(idx));
+}
+
+function isBlockNonEmpty(block) {
+  syncBlockFromDom(reportBlocks.indexOf(block));
+  return String(block.content || '').trim().length > 0;
+}
+
+function collectData() {
+  syncAllBlocksFromDom();
+  return {
+    blocks: reportBlocks.map(b => ({
+      type: b.type || 'custom',
+      heading: b.heading || defaultHeadingForType(b.type || 'custom'),
+      content: b.content || ''
+    }))
+  };
+}
+
+function hasScreenshot(text) {
+  return /!\[[^\]]*\]\(screenshots\/[0-9]+\.[a-z]+\)/.test(text || '');
+}
+
+function shotNames(text) {
+  return [...String(text || '').matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g)].map(m => m[2]);
+}
+
+function allScreenshotNames() {
+  const names = new Set();
+  document.querySelectorAll('textarea[data-evidence-index]').forEach(el => {
+    shotNames(el.value).forEach(n => names.add(n));
+  });
+  reportBlocks.forEach((b, bi) => {
+    if (b.type !== 'spl_evidence') return;
+    getBlockSets(bi).forEach(set => shotNames(set.evid || '').forEach(n => names.add(n)));
+  });
+  return names;
+}
+
+function anyScreenshot() { return allScreenshotNames().size > 0; }
+
+function reportHasContent() {
+  syncAllBlocksFromDom();
+  return reportBlocks.some(b => String(b.content || '').trim().length > 0);
+}
+
+function completionInfo() {
+  const done = (reportHasContent() ? 1 : 0) + (anyScreenshot() ? 1 : 0);
+  return { done, total: 2, pct: Math.round((done / 2) * 100) };
+}
+
+function updateProgress() {
+  const info = completionInfo();
+  $('progressText').textContent = `${info.done}/${info.total} ${mode === 'ctf' ? 'filled (optional)' : 'ready'}`;
+  $('progressFill').style.width = info.pct + '%';
+}
+
+function markMissing(missing) {
+  const contentMissing = missing.includes('content');
+  const evidMissing = missing.includes('evid');
+  reportBlocks.forEach((b, idx) => {
+    if (b.type === 'spl_evidence') {
+      getBlockSets(idx).forEach((_, i) => {
+        const evid = document.getElementById(`f_b${idx}_evid_${i}`);
+        if (evid) evid.classList.toggle('missing', evidMissing && !anyScreenshot());
+      });
+      return;
+    }
+    const exp = document.getElementById('blk_vexp_' + idx);
+    if (exp) exp.classList.toggle('missing', contentMissing && !exp.value.trim());
+    const el = document.getElementById('blk_content_' + idx);
+    if (el) el.classList.toggle('missing', contentMissing && !el.value.trim());
+  });
+}
+
+function validateForSubmit() {
+  if (mode === 'ctf') { markMissing([]); return []; }
+  syncAllBlocksFromDom();
+  const missing = [];
+  if (!reportBlocks.some(b => String(b.content || '').trim())) missing.push('content');
+  if (!anyScreenshot()) missing.push('evid');
+  markMissing(missing);
+  return missing;
+}
+
+function missingLabels(keys) {
+  const map = {
+    content: 'report content (add a section and fill it in)',
+    evid: 'at least one screenshot'
+  };
+  return keys.map(k => map[k] || k);
 }
 
 function querySetSummary(set) {
@@ -1265,177 +1609,191 @@ function querySetSummary(set) {
   return parts.length ? parts.join(' · ') : 'empty';
 }
 
-function renderQuerySets() {
-  return querySets.map((set, i) => querySetBlock(set, i, querySets.length)).join('');
+function renderQuerySetsForBlock(blockIdx) {
+  const sets = getBlockSets(blockIdx);
+  return sets.map((set, i) => querySetBlock(blockIdx, set, i, sets.length)).join('');
 }
 
-function querySetBlock(set, i, total) {
+function querySetBlock(blockIdx, set, i, total) {
   const n = i + 1;
-  const collapsed = collapsedQuerySets.has(i);
-  const removeBtn = (total > 1 && !locked) ? `<button type="button" class="btn btn-sm btn-danger-text" data-remove-set="${i}">Remove</button>` : '';
+  const key = `${blockIdx}:${i}`;
+  const collapsed = collapsedQuerySets.has(key);
+  const removeBtn = (total > 1 && !locked)
+    ? `<button type="button" class="btn btn-sm btn-danger-text" data-remove-set="${key}">Remove</button>`
+    : '';
   return `
-    <div class="query-set ${collapsed ? 'collapsed' : ''}" data-set-index="${i}">
+    <div class="query-set ${collapsed ? 'collapsed' : ''}" data-set-index="${i}" data-set-key="${key}">
       <div class="query-set-head">
         <div class="query-set-title">
           Query set ${n}${collapsed ? `<span class="query-set-summary">${esc(querySetSummary(set))}</span>` : ''}
         </div>
         <div class="query-set-actions">
-          <button type="button" class="btn btn-sm query-set-toggle" data-toggle-set="${i}" aria-expanded="${collapsed ? 'false' : 'true'}" title="${collapsed ? 'Expand' : 'Minimize'} query set ${n}" aria-label="${collapsed ? 'Expand' : 'Minimize'} query set ${n}">${collapsed ? '↓' : '↑'}</button>
+          <button type="button" class="btn btn-sm query-set-toggle" data-toggle-set="${key}" aria-expanded="${collapsed ? 'false' : 'true'}" title="${collapsed ? 'Expand' : 'Minimize'} query set ${n}" aria-label="${collapsed ? 'Expand' : 'Minimize'} query set ${n}">${collapsed ? '↓' : '↑'}</button>
           ${removeBtn}
         </div>
       </div>
       ${collapsed ? '' : `<div class="query-set-body">
       <div class="field">
         <div>
-          <label class="section-title" for="f_spl_${i}">SPL query <span class="req">*</span></label>
+          <label class="section-title" for="f_b${blockIdx}_spl_${i}">SPL query</label>
           <p class="section-hint">The SPL query used for this investigation step.</p>
         </div>
-        <textarea id="f_spl_${i}" class="textarea mono" placeholder="index=... | ..." ${locked ? 'disabled' : ''} aria-label="SPL query ${n}">${esc(set.spl || '')}</textarea>
+        <textarea id="f_b${blockIdx}_spl_${i}" class="textarea mono" placeholder="index=... | ..." ${locked ? 'disabled' : ''} aria-label="SPL query ${n}">${esc(set.spl || '')}</textarea>
       </div>
       <div class="field">
         <div>
-          <label class="section-title" for="f_expl_${i}">Query explanation <span class="req">*</span></label>
+          <label class="section-title" for="f_b${blockIdx}_expl_${i}">Query explanation</label>
           <p class="section-hint">Explain how this query works and why it answers the objective.</p>
         </div>
-        <textarea id="f_expl_${i}" class="textarea" placeholder="Explain the logic, key fields, and commands used." ${locked ? 'disabled' : ''} aria-label="Query explanation ${n}">${esc(set.expl || '')}</textarea>
+        <textarea id="f_b${blockIdx}_expl_${i}" class="textarea" placeholder="Explain the logic, key fields, and commands used." ${locked ? 'disabled' : ''} aria-label="Query explanation ${n}">${esc(set.expl || '')}</textarea>
       </div>
       <div class="field">
         <div>
-          <label class="section-title" for="f_evid_${i}">Screenshots / evidence <span class="req">*</span></label>
-          <p class="section-hint">Attach screenshots or paste images for this query. At least one screenshot across all query sets is required before submission.</p>
+          <label class="section-title" for="f_b${blockIdx}_evid_${i}">Screenshots / evidence</label>
+          <p class="section-hint">Attach screenshots or paste images for this query. At least one screenshot is required before submission.</p>
         </div>
-        <textarea id="f_evid_${i}" class="textarea" placeholder="Add notes about the evidence, and paste or upload screenshots." ${locked ? 'disabled' : ''} aria-label="Screenshots / evidence ${n}" data-evidence-index="${i}">${esc(set.evid || '')}</textarea>
-        <div class="dropzone" id="dropZone_${i}" data-drop-index="${i}">
+        <textarea id="f_b${blockIdx}_evid_${i}" class="textarea" placeholder="Add notes about the evidence, and paste or upload screenshots." ${locked ? 'disabled' : ''} aria-label="Screenshots / evidence ${n}" data-evidence-index="${key}">${esc(set.evid || '')}</textarea>
+        <div class="dropzone" id="dropZone_b${blockIdx}_${i}" data-drop-index="${key}">
           <div><strong>Add evidence:</strong> paste an image, drag files here, or use the file picker.</div>
-          <button type="button" class="btn btn-sm" data-pick-index="${i}" ${locked ? 'disabled' : ''}>Add screenshot</button>
+          <button type="button" class="btn btn-sm" data-pick-index="${key}" ${locked ? 'disabled' : ''}>Add screenshot</button>
         </div>
-        <div class="thumbs" id="thumbs_${i}"></div>
+        <div class="thumbs" id="thumbs_b${blockIdx}_${i}"></div>
       </div>
       </div>`}
     </div>`;
 }
 
-function bindReportFields(data) {
-  // non-query-set fields
-  FIELDS.filter(f => !f.querySet).forEach(field => {
-    const el = document.getElementById('f_' + field.key);
-    if (!el) return;
-    el.value = data[field.key] || '';
-    if (el.tagName !== 'INPUT') el.disabled = locked;
-    if (field.key === 'verdict') return;
-    el.addEventListener('input', () => {
-      if (el.classList.contains('missing')) validateForSubmit();
-      scheduleSave();
-      updateProgress();
+function bindReportBlocks() {
+  document.querySelectorAll('[data-add-block]').forEach(btn => {
+    btn.onclick = () => addBlock(btn.dataset.addBlock);
+  });
+  const addBlockBtn = $('addBlockBtn');
+  if (addBlockBtn) addBlockBtn.onclick = () => addBlock($('addBlockType')?.value || 'custom');
+
+  reportBlocks.forEach((block, idx) => {
+    const headingInput = document.getElementById('blk_heading_' + idx);
+    if (headingInput) {
+      headingInput.disabled = locked;
+      headingInput.addEventListener('input', () => {
+        reportBlocks[idx].heading = headingInput.value;
+        scheduleSave();
+      });
+    }
+    const contentEl = document.getElementById('blk_content_' + idx);
+    if (contentEl) {
+      contentEl.disabled = locked;
+      contentEl.addEventListener('input', () => {
+        reportBlocks[idx].content = contentEl.value;
+        if (contentEl.classList.contains('missing')) validateForSubmit();
+        scheduleSave();
+        updateProgress();
+      });
+    }
+    const expEl = document.getElementById('blk_vexp_' + idx);
+    if (expEl) {
+      expEl.disabled = locked;
+      expEl.addEventListener('input', () => {
+        reportBlocks[idx]._explanation = expEl.value;
+        reportBlocks[idx].content = serializeVerdictBlock(idx);
+        if (expEl.classList.contains('missing')) validateForSubmit();
+        scheduleSave();
+        updateProgress();
+      });
+    }
+    document.querySelectorAll(`[data-verdict-block="${idx}"]`).forEach(btn => {
+      btn.disabled = locked;
+      btn.onclick = () => {
+        if (locked) return;
+        reportBlocks[idx]._verdict = btn.dataset.verdict || '';
+        reportBlocks[idx].content = serializeVerdictBlock(idx);
+        document.querySelectorAll(`[data-verdict-block="${idx}"]`).forEach(other => {
+          other.classList.toggle('active', other.dataset.verdict === reportBlocks[idx]._verdict);
+          other.classList.toggle('tp', reportBlocks[idx]._verdict === 'True Positive' && other.dataset.verdict === 'True Positive');
+          other.classList.toggle('fp', reportBlocks[idx]._verdict === 'False Positive' && other.dataset.verdict === 'False Positive');
+        });
+        markMissing(validateForSubmit());
+        scheduleSave();
+        updateProgress();
+      };
     });
+    const clearVerdict = document.querySelector(`[data-verdict-clear="${idx}"]`);
+    if (clearVerdict) {
+      clearVerdict.disabled = locked;
+      clearVerdict.onclick = () => {
+        if (locked) return;
+        reportBlocks[idx]._verdict = '';
+        reportBlocks[idx].content = serializeVerdictBlock(idx);
+        document.querySelectorAll(`[data-verdict-block="${idx}"]`).forEach(other => other.classList.remove('active', 'tp', 'fp'));
+        markMissing(validateForSubmit());
+        scheduleSave();
+        updateProgress();
+      };
+    }
+    const removeBtn = document.querySelector(`[data-remove-block="${idx}"]`);
+    if (removeBtn) removeBtn.onclick = () => removeBlock(idx);
+    document.querySelectorAll(`[data-move-block="${idx}"]`).forEach(btn => {
+      btn.onclick = () => moveBlock(idx, Number(btn.dataset.dir));
+    });
+    if (block.type === 'spl_evidence') bindQuerySetBlock(idx);
   });
-
-  const verdictInput = $('f_verdict');
-  const verdictBtns = [...document.querySelectorAll('[data-verdict]')];
-  const clearVerdictBtn = $('clearVerdictBtn');
-  function syncVerdictButtons() {
-    const v = verdictInput ? verdictInput.value : '';
-    verdictBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.verdict === v));
-    if (clearVerdictBtn) clearVerdictBtn.disabled = locked || !v;
-  }
-  verdictBtns.forEach(btn => btn.addEventListener('click', () => {
-    if (locked || !verdictInput) return;
-    verdictInput.value = btn.dataset.verdict || '';
-    syncVerdictButtons();
-    scheduleSave();
-    updateProgress();
-  }));
-  if (clearVerdictBtn) clearVerdictBtn.addEventListener('click', () => {
-    if (locked || !verdictInput) return;
-    verdictInput.value = '';
-    syncVerdictButtons();
-    scheduleSave();
-    updateProgress();
-  });
-  syncVerdictButtons();
-}
-let pendingPickIndex = 0;
-
-function renderAllThumbs() {
-  querySets.forEach((_, i) => renderThumbs(i));
 }
 
-function bindQuerySetControls() {
-  document.querySelectorAll('[data-toggle-set]').forEach(btn => {
-    btn.onclick = () => {
-      const idx = Number(btn.dataset.toggleSet);
-      if (collapsedQuerySets.has(idx)) collapsedQuerySets.delete(idx);
-      else collapsedQuerySets.add(idx);
-      syncQuerySetsFromDom();
-      $('querySetsWrap').innerHTML = renderQuerySets();
-      bindQuerySetControls();
-      renderAllThumbs();
-    };
-  });
+function bindQuerySetBlock(blockIdx) {
+  const block = reportBlocks[blockIdx];
+  if (!block || block.type !== 'spl_evidence') return;
+  const sets = getBlockSets(blockIdx);
+  const addSetBtn = $('addQuerySetBtn_' + blockIdx);
+  if (addSetBtn) addSetBtn.onclick = () => addQuerySet(blockIdx);
 
-  const addBtn = $('addQuerySetBtn');
-  if (addBtn) addBtn.onclick = () => {
-    if (locked) return;
-    syncQuerySetsFromDom();
-    querySets.push({ spl:'', expl:'', evid:'' });
-    $('querySetsWrap').innerHTML = renderQuerySets();
-    bindQuerySetControls();
-    renderAllThumbs();
-    updateProgress();
-    scheduleSave();
-  };
+  sets.forEach((set, i) => {
+    const key = `${blockIdx}:${i}`;
+    const toggle = document.querySelector(`[data-toggle-set="${key}"]`);
+    if (toggle) toggle.onclick = () => toggleQuerySet(blockIdx, i);
+    const rm = document.querySelector(`[data-remove-set="${key}"]`);
+    if (rm) rm.onclick = () => removeQuerySet(blockIdx, i);
 
-  querySets.forEach((_, i) => {
-    const spl = document.getElementById('f_spl_' + i);
-    const expl = document.getElementById('f_expl_' + i);
-    const evid = document.getElementById('f_evid_' + i);
+    const spl = document.getElementById(`f_b${blockIdx}_spl_${i}`);
+    const expl = document.getElementById(`f_b${blockIdx}_expl_${i}`);
+    const evid = document.getElementById(`f_b${blockIdx}_evid_${i}`);
     [spl, expl, evid].forEach(el => {
       if (!el) return;
       el.disabled = locked;
       el.addEventListener('input', () => {
+        syncQuerySetsFromDom(blockIdx);
         if (el.classList.contains('missing')) validateForSubmit();
-        if (el === evid) scheduleScreenshotCleanup();
+        if (el === evid) {
+          block.content = serializeQuerySetsForBlock(getBlockSets(blockIdx));
+          scheduleScreenshotCleanup();
+        }
         scheduleSave();
         updateProgress();
       });
     });
     if (evid) {
-      evid.addEventListener('paste', (e) => onPasteEvidence(e, i));
-      evid.addEventListener('dragover', e => { if (locked) return; e.preventDefault(); $('dropZone_' + i)?.classList.add('drag'); });
-      evid.addEventListener('dragleave', () => $('dropZone_' + i)?.classList.remove('drag'));
-      evid.addEventListener('drop', (e) => onDropEvidence(e, i));
-    }
-    const drop = $('dropZone_' + i);
-    if (drop) {
-      drop.addEventListener('dragover', e => { if (locked) return; e.preventDefault(); drop.classList.add('drag'); });
-      drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
-      drop.addEventListener('drop', (e) => onDropEvidence(e, i));
-    }
-    const pickBtn = document.querySelector('[data-pick-index="' + i + '"]');
-    if (pickBtn) pickBtn.onclick = () => { if (!locked) { pendingPickIndex = i; $('pick').click(); } };
-  });
-
-  document.querySelectorAll('[data-remove-set]').forEach(btn => {
-    btn.onclick = async () => {
-      if (locked) return;
-      const idx = Number(btn.dataset.removeSet);
-      if (querySets.length <= 1) return;
-      const ok = await confirmDialog({
-        title: 'Remove this query set?',
-        message: `Query set ${idx + 1} and its text will be removed. Any screenshots referenced only by this query set will be deleted from the ticket folder.`,
-        okText: 'Remove query set',
-        danger: true
+      evid.addEventListener('paste', e => onPasteEvidence(e, blockIdx, i));
+      evid.addEventListener('dragover', e => {
+        if (locked) return;
+        e.preventDefault();
+        $('dropZone_b' + blockIdx + '_' + i)?.classList.add('drag');
       });
-      if (!ok) return;
-      syncQuerySetsFromDom();
-      querySets.splice(idx, 1);
-      collapsedQuerySets = new Set([...collapsedQuerySets].filter(n => n !== idx).map(n => n > idx ? n - 1 : n));
-      $('querySetsWrap').innerHTML = renderQuerySets();
-      bindQuerySetControls();
-      renderAllThumbs();
-      updateProgress();
-      scheduleSave();
-      cleanupRemovedScreenshots();
+      evid.addEventListener('dragleave', () => $('dropZone_b' + blockIdx + '_' + i)?.classList.remove('drag'));
+      evid.addEventListener('drop', e => onDropEvidence(e, blockIdx, i));
+    }
+    const drop = $('dropZone_b' + blockIdx + '_' + i);
+    if (drop) {
+      drop.addEventListener('dragover', e => {
+        if (locked) return;
+        e.preventDefault();
+        drop.classList.add('drag');
+      });
+      drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+      drop.addEventListener('drop', e => onDropEvidence(e, blockIdx, i));
+    }
+    const pickBtn = document.querySelector(`[data-pick-index="${key}"]`);
+    if (pickBtn) pickBtn.onclick = () => {
+      if (locked) return;
+      pendingPickKey = key;
+      $('pick').click();
     };
   });
 
@@ -1443,82 +1801,187 @@ function bindQuerySetControls() {
   if (pick) pick.onchange = async e => {
     const files = [...(e.target.files || [])];
     e.target.value = '';
-    const idx = pendingPickIndex ?? 0;
-    for (const file of files) await queueUploadScreenshot(file, idx);
+    const key = pendingPickKey || `${blockIdx}:0`;
+    const [bi, si] = key.split(':').map(Number);
+    for (const file of files) await queueUploadScreenshot(file, bi, si);
   };
 }
 
-function evidenceNamesFor(index) {
-  const value = fieldValue('evid_' + index) || (querySets[index]?.evid || '');
-  return [...value.matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g)].map(m => ({ path:m[1], name:m[2] }));
+function toggleQuerySet(blockIdx, setIdx) {
+  if (locked) return;
+  const key = `${blockIdx}:${setIdx}`;
+  syncQuerySetsFromDom(blockIdx);
+  if (collapsedQuerySets.has(key)) collapsedQuerySets.delete(key);
+  else collapsedQuerySets.add(key);
+  const wrap = $('querySetsWrap_' + blockIdx);
+  if (!wrap) return;
+  wrap.innerHTML = renderQuerySetsForBlock(blockIdx);
+  bindQuerySetBlock(blockIdx);
+  renderAllThumbs();
 }
-function renderThumbs(index) {
-  const box = $('thumbs_' + index); if (!box) return;
-  const items = evidenceNamesFor(index);
-  if (!items.length) { box.innerHTML = '<div class="thumb-empty">No screenshots attached yet.</div>'; return; }
+
+function addQuerySet(blockIdx) {
+  if (locked) return;
+  syncQuerySetsFromDom(blockIdx);
+  const sets = getBlockSets(blockIdx);
+  sets.push({ spl: '', expl: '', evid: '' });
+  setBlockSets(blockIdx, sets);
+  reportBlocks[blockIdx].content = serializeQuerySetsForBlock(sets);
+  const wrap = $('querySetsWrap_' + blockIdx);
+  if (wrap) {
+    wrap.innerHTML = renderQuerySetsForBlock(blockIdx);
+    bindQuerySetBlock(blockIdx);
+    const idx = sets.length - 1;
+    const el = document.getElementById(`f_b${blockIdx}_spl_${idx}`);
+    if (el) el.focus();
+    renderThumbs(blockIdx, idx);
+  }
+  updateProgress();
+  scheduleSave();
+}
+
+async function removeQuerySet(blockIdx, setIdx) {
+  if (locked) return;
+  const sets = getBlockSets(blockIdx);
+  if (sets.length <= 1) return;
+  const ok = await confirmDialog({
+    title: 'Remove this query set?',
+    message: `Query set ${setIdx + 1} and its text will be removed. Any screenshots referenced only by this query set will be deleted from the ticket folder.`,
+    okText: 'Remove query set',
+    danger: true
+  });
+  if (!ok) return;
+  syncQuerySetsFromDom(blockIdx);
+  sets.splice(setIdx, 1);
+  setBlockSets(blockIdx, sets);
+  reportBlocks[blockIdx].content = serializeQuerySetsForBlock(sets);
+  const nextCollapsed = new Set();
+  collapsedQuerySets.forEach(key => {
+    const [b, s] = key.split(':').map(Number);
+    if (b !== blockIdx) nextCollapsed.add(key);
+    else if (s < setIdx) nextCollapsed.add(key);
+    else if (s > setIdx) nextCollapsed.add(`${b}:${s - 1}`);
+  });
+  collapsedQuerySets = nextCollapsed;
+  const wrap = $('querySetsWrap_' + blockIdx);
+  if (wrap) {
+    wrap.innerHTML = renderQuerySetsForBlock(blockIdx);
+    bindQuerySetBlock(blockIdx);
+  }
+  renderAllThumbs();
+  markMissing(validateForSubmit());
+  updateProgress();
+  scheduleSave();
+  cleanupRemovedScreenshots();
+}
+
+function evidenceFor(blockIdx, setIdx) {
+  const el = document.getElementById(`f_b${blockIdx}_evid_${setIdx}`);
+  if (el) return el.value;
+  const set = getBlockSets(blockIdx)[setIdx];
+  return set ? (set.evid || '') : '';
+}
+
+function renderAllThumbs() {
+  reportBlocks.forEach((b, bi) => {
+    if (b.type !== 'spl_evidence') return;
+    getBlockSets(bi).forEach((_, si) => {
+      if (document.getElementById(`thumbs_b${bi}_${si}`)) renderThumbs(bi, si);
+    });
+  });
+}
+
+function renderThumbs(blockIdx, setIdx) {
+  const box = document.getElementById(`thumbs_b${blockIdx}_${setIdx}`);
+  if (!box) return;
+  const value = evidenceFor(blockIdx, setIdx);
+  const items = [...String(value || '').matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g)]
+    .map(m => ({ path: m[1], name: m[2] }));
+  if (!items.length) {
+    box.innerHTML = '<div class="thumb-empty">No screenshots attached yet.</div>';
+    return;
+  }
+  const key = `${blockIdx}:${setIdx}`;
   box.innerHTML = items.map(item => `
     <div class="thumb">
       <div class="thumb-media">
         <a class="thumb-link" href="/files/${esc(currentKey)}/${esc(item.path)}" target="_blank" rel="noopener" title="Open ${esc(item.name)}">
           <img src="/files/${esc(currentKey)}/${esc(item.path)}" alt="${esc(item.name)}" loading="lazy">
         </a>
-        <button type="button" class="thumb-x" data-remove-shot="${esc(item.name)}" data-remove-index="${index}" ${locked ? 'disabled' : ''} aria-label="Remove ${esc(item.name)}" title="Remove screenshot">×</button>
+        <button type="button" class="thumb-x" data-remove-shot="${esc(item.name)}" data-remove-key="${esc(key)}" ${locked ? 'disabled' : ''} aria-label="Remove ${esc(item.name)}" title="Remove screenshot">×</button>
       </div>
       <div class="thumb-foot">
         <span class="thumb-name" title="${esc(item.name)}">${esc(item.name)}</span>
       </div>
     </div>`).join('');
-  box.querySelectorAll('[data-remove-shot]').forEach(btn => btn.addEventListener('click', () => removeScreenshot(btn.dataset.removeShot, Number(btn.dataset.removeIndex))));
+  box.querySelectorAll('[data-remove-shot]').forEach(btn => {
+    btn.addEventListener('click', () => removeScreenshot(btn.dataset.removeShot, btn.dataset.removeKey));
+  });
 }
-async function onPasteEvidence(e, index) {
+
+async function onPasteEvidence(e, blockIdx, setIdx) {
   if (locked) return;
   const items = [...(e.clipboardData?.items || [])].filter(item => item.type.startsWith('image/'));
   if (!items.length) return;
   e.preventDefault();
   for (const item of items) {
     const file = item.getAsFile();
-    if (file) await queueUploadScreenshot(file, index);
+    if (file) await queueUploadScreenshot(file, blockIdx, setIdx);
   }
 }
-async function onDropEvidence(e, index) {
+
+async function onDropEvidence(e, blockIdx, setIdx) {
   if (locked) return;
   e.preventDefault();
-  $('dropZone_' + index)?.classList.remove('drag');
+  document.getElementById(`dropZone_b${blockIdx}_${setIdx}`)?.classList.remove('drag');
   const files = [...(e.dataTransfer?.files || [])].filter(file => file.type.startsWith('image/'));
-  for (const file of files) await queueUploadScreenshot(file, index);
+  for (const file of files) await queueUploadScreenshot(file, blockIdx, setIdx);
 }
-function queueUploadScreenshot(file, index) {
-  uploadChain = uploadChain.then(() => uploadScreenshot(file, index), () => uploadScreenshot(file, index));
+
+function queueUploadScreenshot(file, blockIdx, setIdx) {
+  uploadChain = uploadChain.then(
+    () => uploadScreenshot(file, blockIdx, setIdx),
+    () => uploadScreenshot(file, blockIdx, setIdx)
+  );
   return uploadChain;
 }
-function insertScreenshotRef(index, name) {
+
+function insertScreenshotRef(blockIdx, setIdx, name) {
   const ref = `screenshots/${name}`;
-  const set = querySets[index] || {};
-  const current = fieldValue('evid_' + index) || set.evid || '';
+  const sets = getBlockSets(blockIdx);
+  const set = sets[setIdx] || (sets[setIdx] = { spl: '', expl: '', evid: '' });
+  const current = evidenceFor(blockIdx, setIdx) || set.evid || '';
   if (current.includes(`](${ref})`)) {
     if (!set.evid) set.evid = current;
-    renderThumbs(index);
+    renderThumbs(blockIdx, setIdx);
     return false;
   }
-  const snippet = current.trim() ? `${current.trimEnd()}\n![screenshot ${name}](${ref})\n` : `![screenshot ${name}](${ref})\n`;
+  const snippet = current.trim()
+    ? `${current.trimEnd()}\n![screenshot ${name}](${ref})\n`
+    : `![screenshot ${name}](${ref})\n`;
   set.evid = snippet;
-  const el = $('f_evid_' + index);
+  const el = document.getElementById(`f_b${blockIdx}_evid_${setIdx}`);
   if (el) {
     el.value = set.evid;
     const pos = snippet.length;
-    el.focus(); el.setSelectionRange(pos, pos);
+    el.focus();
+    el.setSelectionRange(pos, pos);
   }
-  renderThumbs(index);
+  reportBlocks[blockIdx].content = serializeQuerySetsForBlock(sets);
+  renderThumbs(blockIdx, setIdx);
   return true;
 }
-async function uploadScreenshot(file, index) {
+
+async function uploadScreenshot(file, blockIdx, setIdx) {
   if (locked || !currentKey) return;
   try {
     setSaveState('Uploading…', 'saving');
     const result = await api('/api/screenshot?key=' + encodeURIComponent(currentKey), {
-      method:'POST', headers:{ 'Content-Type': file.type || 'application/octet-stream' }, body:file
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file
     });
-    const changed = insertScreenshotRef(index, result.name);
+    const changed = insertScreenshotRef(blockIdx, setIdx, result.name);
     if (changed) {
       markMissing(validateForSubmit());
       scheduleSave();
@@ -1532,12 +1995,15 @@ async function uploadScreenshot(file, index) {
     showError(e.message || 'Upload failed.');
   }
 }
+
+function imgReName(name) { return /^[0-9]{2,}\.(png|jpg|gif|webp)$/.test(String(name || '')); }
+
 async function deleteScreenshotFile(name) {
   if (!currentKey || !imgReName(name)) return false;
-  await api('/api/screenshot-delete?key=' + encodeURIComponent(currentKey), { method:'POST', body: JSON.stringify({ name }) });
+  await api('/api/screenshot-delete?key=' + encodeURIComponent(currentKey), { method: 'POST', body: JSON.stringify({ name }) });
   return true;
 }
-function imgReName(name) { return /^[0-9]{2,}\.(png|jpg|gif|webp)$/.test(String(name || '')); }
+
 async function cleanupRemovedScreenshots() {
   if (locked || !currentKey) return;
   const current = allScreenshotNames();
@@ -1559,22 +2025,33 @@ async function cleanupRemovedScreenshots() {
     showError('Some removed screenshots could not be deleted from disk: ' + failed.join(', '));
   }
 }
+
 function scheduleScreenshotCleanup() {
   clearTimeout(cleanupTimer);
   cleanupTimer = setTimeout(() => { cleanupRemovedScreenshots(); }, 400);
 }
-async function removeScreenshot(name, index) {
+
+async function removeScreenshot(name, key) {
   if (locked || !currentKey) return;
-  const ok = await confirmDialog({ title:'Remove screenshot?', message:`This removes the reference from this query set and deletes ${name} from the ticket folder if it is no longer used.`, okText:'Remove screenshot', danger:true });
+  const [blockIdx, setIdx] = String(key || '').split(':').map(Number);
+  if (!reportBlocks[blockIdx]) return;
+  const ok = await confirmDialog({
+    title: 'Remove screenshot?',
+    message: `This removes the reference from this query set and deletes ${name} from the ticket folder if it is no longer used.`,
+    okText: 'Remove screenshot',
+    danger: true
+  });
   if (!ok) return;
   try {
-    const set = querySets[index] || {};
-    const current = fieldValue('evid_' + index) || set.evid || '';
+    const sets = getBlockSets(blockIdx);
+    const set = sets[setIdx] || (sets[setIdx] = { spl: '', expl: '', evid: '' });
+    const current = evidenceFor(blockIdx, setIdx) || set.evid || '';
     const kept = current.split('\n').filter(line => !line.includes(`](screenshots/${name})`));
     set.evid = kept.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + (kept.some(l => l.trim()) ? '\n' : '');
-    const el = $('f_evid_' + index);
+    const el = document.getElementById(`f_b${blockIdx}_evid_${setIdx}`);
     if (el) el.value = set.evid;
-    renderThumbs(index);
+    reportBlocks[blockIdx].content = serializeQuerySetsForBlock(sets);
+    renderThumbs(blockIdx, setIdx);
     markMissing(validateForSubmit());
     scheduleSave();
     updateProgress();
@@ -1587,8 +2064,11 @@ async function removeScreenshot(name, index) {
       snapshotShotNames();
       toast('Screenshot reference removed.', 'ok');
     }
-  } catch (e) { showError(e.message || 'Could not remove screenshot.'); }
+  } catch (e) {
+    showError(e.message || 'Could not remove screenshot.');
+  }
 }
+
 async function openTicket(key) {
   await flushSave();
   let ticket;
@@ -1631,7 +2111,7 @@ async function openTicket(key) {
 
   renderMeta(meta, status);
   $('assignmentDoc').innerHTML = md(ticket.part1 || '');
-  renderReport(ticket.data || {});
+  renderReport(ticket);
   clearGitWarning();
   snapshotShotNames();
 
@@ -1643,7 +2123,7 @@ async function openTicket(key) {
 
   $('footerNote').textContent = locked
     ? `Closed${status.submitted ? ` on ${fmtDateTime(status.submitted)}` : ''}. Reopen to make changes.`
-    : 'Required for submission: each query set needs SPL + explanation, findings, and at least one screenshot overall.';
+    : 'Required for submission: report content and at least one screenshot.';
 
   setSaveState(locked ? 'Locked' : 'Ready', '');
   renderList();
@@ -1653,8 +2133,14 @@ function ctfHasReport(d) {
   return Object.values(d || {}).some(v => String(v || '').trim());
 }
 function ctfBonusEligible() {
-  const reportBound = document.getElementById('f_spl_0') || document.getElementById('f_expl_0');
-  const d = reportBound ? collectData() : ((ctfCurrent && ctfCurrent.data) || {});
+  for (let i = 0; i < reportBlocks.length; i++) {
+    const b = reportBlocks[i];
+    if ((b.type || '') !== 'spl_evidence') continue;
+    const sets = getBlockSets(i);
+    if (sets.some(s => (s.spl || '').trim() || (s.expl || '').trim())) return true;
+    if (/#{2,3}\s*Query Explanation\s*\n\s*\S/i.test(b.content || '') || /```spl\s*\n\s*\S/i.test(b.content || '')) return true;
+  }
+  const d = (ctfCurrent && ctfCurrent.data) || {};
   return Boolean(String(d.spl || '').trim() || String(d.expl || '').trim());
 }
 function applyCTFReportVisibility() {
@@ -1767,7 +2253,7 @@ async function openCTFQuestion(n) {
   $('reportTitle').textContent = 'Investigation report';
   $('reportSub').textContent = `Optional. Add an SPL query or technique description for +${res.question.bonusPoints || 0} bonus points. Changes are saved automatically.`;
   ctfReportOpen = ctfHasReport(res.data);
-  renderReport(res.data || {});
+  renderReport(res);
   renderCTFBar();
   $('submitBtn').style.display = 'none';
   $('reopenBtn').style.display = 'none';
@@ -1937,11 +2423,16 @@ async function submitTicket() {
   if (missing.length) {
     showError('Cannot submit yet. Missing: ' + missingLabels(missing).join(', ') + '.');
     let first = null;
-    if (missing[0] === 'spl') first = querySets.map((_,i)=>document.getElementById('f_spl_'+i)).find(el=>el && !el.value.trim());
-    else if (missing[0] === 'expl') first = querySets.map((_,i)=>document.getElementById('f_expl_'+i)).find(el=>el && !el.value.trim());
-    else if (missing[0] === 'evid') first = querySets.map((_,i)=>document.getElementById('f_evid_'+i)).find(el=>el && !hasScreenshot(el.value)) || document.getElementById('f_evid_0');
-    else first = document.getElementById('f_' + missing[0]);
-    if (first) { first.focus(); first.scrollIntoView({ behavior:'smooth', block:'center' }); }
+    if (missing[0] === 'evid') {
+      first = [...document.querySelectorAll('textarea[data-evidence-index]')].find(el => !hasScreenshot(el.value))
+        || document.getElementById('addBlockType');
+    } else {
+      first = document.querySelector('#reportForm textarea:not([disabled])') || document.getElementById('addBlockType');
+    }
+    if (first) {
+      first.focus();
+      first.scrollIntoView({ behavior:'smooth', block:'center' });
+    }
     return;
   }
   const ok = await confirmDialog({
@@ -2020,16 +2511,6 @@ document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('cl
 $('submitBtn').addEventListener('click', submitTicket);
 $('reopenBtn').addEventListener('click', reopenTicket);
 
-async function copyReport() {
-  if (!currentKey) return;
-  try {
-    const r = await api('/api/report?key=' + encodeURIComponent(currentKey));
-    await navigator.clipboard.writeText(r.content || '');
-    toast('Report copied to clipboard.', 'ok');
-  } catch (e) {
-    showError('Could not copy report: ' + (e.message || 'unknown error'));
-  }
-}
 function saveBlob(name, content, type='text/markdown;charset=utf-8') {
   const blob = new Blob([content || ''], { type });
   const url = URL.createObjectURL(blob);
