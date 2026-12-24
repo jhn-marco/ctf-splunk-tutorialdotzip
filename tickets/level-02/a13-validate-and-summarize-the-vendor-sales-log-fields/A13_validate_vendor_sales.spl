@@ -6,7 +6,7 @@ index=tutorial sourcetype="vendor_sales"
 ```
 
 ### Query Explanation
-- lists the 10 newest events and shows the time, vendor ID, code and account ID, so the field values can be read and compared with the raw text.
+lists the 10 newest events and shows the time, vendor ID, code and account ID, so the field values can be read and compared with the raw text.
 
 ### Evidence
 ![screenshot 03.png](screenshots/03.png)
@@ -19,7 +19,7 @@ index=tutorial sourcetype="vendor_sales"
 ```
 
 ### Query Explanation
-- measures the length of the account ID in every event and counts how many events have each length. It shows whether the account IDs are consistent.
+measures the length of the account ID in every event and counts how many events have each length. It shows whether the account IDs are consistent.
 
 ### Evidence
 ![screenshot 02.png](screenshots/02.png)
