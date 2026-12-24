@@ -5,7 +5,7 @@ index=tutorial sourcetype="vendor_sales"
 
 --- Query 2 ---
 index=tutorial sourcetype="vendor_sales"
-| eval acct_id_length = len(AcctID)
+| eval acct_id_length = len(AcctID) 
 | stats count by  acct_id_length
 
 --- Query 3 ---
