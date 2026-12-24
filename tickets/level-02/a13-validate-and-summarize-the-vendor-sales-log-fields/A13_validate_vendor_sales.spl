@@ -1,14 +1,10 @@
---- Query 1 ---
+```spl
 index=tutorial sourcetype="vendor_sales"
-| head 10
-| table _time, VendorID,Code AcctID
+| head  10
+| table _time, VendorID, Code, AcctID
+```
 
---- Query 2 ---
-index=tutorial sourcetype="vendor_sales"
-| eval acct_id_length = len(AcctID)
-| stats count by AcctID, acct_id_length
+### Query Explanation
 
---- Query 3 ---
-index=tutorial sourcetype="vendor_sales"
-| stats count by Code
-| sort - count
+
+### Evidence

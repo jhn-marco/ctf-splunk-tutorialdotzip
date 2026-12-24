@@ -554,35 +554,10 @@ Open assignment — the investigation report is still in progress.
 **SPL query**
 
 ````spl
---- Query 1 ---
 ```spl
 index=tutorial sourcetype="vendor_sales"
-| head 10
-| table _time, VendorID,Code AcctID
-```
-
-### Query Explanation
-
-
-### Evidence
-
---- Query 2 ---
-```spl
-index=tutorial sourcetype="vendor_sales"
-| eval acct_id_length = len(AcctID)
-| stats count by AcctID, acct_id_length
-```
-
-### Query Explanation
-
-
-### Evidence
-
---- Query 3 ---
-```spl
-index=tutorial sourcetype="vendor_sales"
-| stats count by Code
-| sort - count
+| head  10
+| table _time, VendorID, Code, AcctID
 ```
 
 ### Query Explanation
