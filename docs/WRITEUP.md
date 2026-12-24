@@ -14,7 +14,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 
 ## Assignment progress
 
-13 of 14 assignments closed with a saved report and evidence.
+12 of 14 assignments closed with a saved report and evidence.
 
 | ID | Assignment | Level | Status | Submitted | Query | Report |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 | A10 | Find Unusually Small Successful Responses on www2 | 2 - Data Analysis | closed | 2026-12-21 | [SPL](../tickets/level-02/a10-find-unusually-small-successful-responses-on-www2/A10_small_responses_www2.spl) | [Report](../tickets/level-02/a10-find-unusually-small-successful-responses-on-www2/report.md) |
 | A11 | Prepare a Report-Ready Table of 503 Errors on www1 | 2 - Data Analysis | closed | 2026-12-21 | [SPL](../tickets/level-02/a11-prepare-a-report-ready-table-of-503-errors-on-www1/A11_report_ready_503_table.spl) | [Report](../tickets/level-02/a11-prepare-a-report-ready-table-of-503-errors-on-www1/report.md) |
 | A12 | Extract the Username and Source IP from Failed SSH Logins | 2 - Data Analysis | closed | 2026-12-22 | [SPL](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/A12_extract_ssh_user_and_ip.spl) | [Report](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/report.md) |
-| A13 | Validate and Summarize the Vendor Sales Log Fields | 2 - Data Analysis | closed | 2026-12-24 | [SPL](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/A13_validate_vendor_sales.spl) | [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md) |
+| A13 | Validate and Summarize the Vendor Sales Log Fields | 2 - Data Analysis | open |  | [SPL](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/A13_validate_vendor_sales.spl) | [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md) |
 | A14 | Measure How Many Different Usernames Each Source IP Tried | 2 - Data Analysis | open |  | — | [Report](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/report.md) |
 
 ## Investigation deep dives
@@ -548,7 +548,7 @@ The security lead should review the top IPs in Part C before taking action, beca
 
 ### A13 — Validate and Summarize the Vendor Sales Log Fields
 
-**Status:** closed · submitted 2026-12-24 · [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md)
+**Status:** open · [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md)
 
 Validate the fields in the vendor sales log (index tutorial, sourcetype vendor_sales, All time). Check that the account ID has a consistent length, and summarize events by code.
 
