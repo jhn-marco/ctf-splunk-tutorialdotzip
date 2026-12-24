@@ -122,23 +122,12 @@ func dirOf(key string) (string, bool) {
 	return filepath.Join(ticketsDir, filepath.FromSlash(key)), true
 }
 
-func normalizeStatus(st status, dir string) status {
+func normalizeStatus(st status) status {
 	switch st.Status {
-	case "submitted", "reviewed":
+	case "closed", "submitted", "reviewed":
 		st.Status = "closed"
-	case "draft", "closed":
-		// already new model
-	case "open", "":
-		st.Status = "open"
-		if d, ok := loadReportData(dir); ok && hasRealContent(d) {
-			st.Status = "draft"
-		}
 	default:
-		// unknown legacy value: treat as open and migrate by content
 		st.Status = "open"
-		if d, ok := loadReportData(dir); ok && hasRealContent(d) {
-			st.Status = "draft"
-		}
 	}
 	return st
 }
@@ -148,7 +137,7 @@ func readStatus(dir string) status {
 	if b, err := os.ReadFile(filepath.Join(dir, ".status")); err == nil {
 		json.Unmarshal(b, &st)
 	}
-	return normalizeStatus(st, dir)
+	return normalizeStatus(st)
 }
 
 func writeStatus(dir string, st status) error {

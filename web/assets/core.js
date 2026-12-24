@@ -178,7 +178,6 @@ function md(src) {
 
 function statusLabel(status) {
   if (status === 'closed') return 'Closed';
-  if (status === 'draft') return 'Draft';
   return 'Open';
 }
 function fmtDate(s) {

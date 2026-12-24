@@ -247,8 +247,8 @@ func deepDiveNote(a assignment) string {
 			return s
 		}
 	}
-	if a.Status == "draft" {
-		return "Draft assignment — the investigation report is still in progress."
+	if a.Status == "open" {
+		return "Open assignment — the investigation report is still in progress."
 	}
 	if cat := strings.TrimSpace(a.Category); cat != "" {
 		return fmt.Sprintf("%s investigation — see the saved SPL and report for details.", cat)
@@ -468,10 +468,8 @@ func collectAssignments(ticketsDir string) ([]assignment, error) {
 			var st statusFile
 			if json.Unmarshal(b, &st) == nil {
 				switch st.Status {
-				case "submitted", "reviewed":
+				case "submitted", "reviewed", "closed":
 					a.Status, a.Submitted = "closed", st.Submitted
-				case "draft", "closed":
-					a.Status, a.Submitted = st.Status, st.Submitted
 				}
 			}
 		}

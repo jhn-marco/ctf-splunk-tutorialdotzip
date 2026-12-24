@@ -22,7 +22,7 @@ function renderList() {
   const rows = filteredTickets();
   if (!rows.length) {
     const emptyText = tickets.length
-      ? ({ all:'No assignments match this filter.', open:'No open tickets. Import an assignment (Part 1) to start.', draft:'No draft tickets. Start writing a ticket to see it here.', closed:'No closed tickets. Submit a draft to see it here.' }[activeTab] || 'No assignments match this filter.')
+      ? ({ all:'No assignments match this filter.', open:'No open tickets. Import an assignment (Part 1) to start.', closed:'No closed tickets. Submit a ticket to see it here.' }[activeTab] || 'No assignments match this filter.')
       : 'No assignments yet. Import an assignment (Part 1) markdown file to begin.';
     $('list').innerHTML = `<div class="empty-list">${emptyText}</div>`;
     return;

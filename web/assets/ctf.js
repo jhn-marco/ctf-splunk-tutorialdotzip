@@ -193,7 +193,7 @@ async function openCTFQuestion(n) {
   $('breadcrumb').textContent = 'Capture the Flag / ' + series;
   $('pageTitle').textContent = 'CTF ' + n + ' · ' + res.question.question.split('.')[0].slice(0, 90);
   $('statusPill').style.display = 'inline-flex';
-  $('statusPill').className = 'status-pill ' + (locked ? 'closed' : (res.question.status === 'draft' ? 'draft' : 'open'));
+  $('statusPill').className = 'status-pill ' + (locked ? 'closed' : 'open');
   $('statusPill').textContent = locked ? 'Solved' : statusLabel(res.question.status);
   renderMeta({ level: 'CTF ' + n + ' — ' + series, category: 'BOTSv3', query: '' }, { status: res.question.status, submitted: res.question.solvedAt });
   const purchased = (res.question.hints || []).filter(h => h.purchased);

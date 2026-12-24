@@ -130,7 +130,7 @@ func TestCTFLifeCycle(t *testing.T) {
 	if rec := call("POST", "/api/ctf/flag?n=200", `{"flag":"ademo,bdemo"}`); rec.Code != 409 {
 		t.Fatalf("expected 409 on re-solve: %d", rec.Code)
 	}
-	if rec := call("POST", "/api/status?key=ctf/q200", `{"status":"draft"}`); rec.Code != 400 {
+	if rec := call("POST", "/api/status?key=ctf/q200", `{"status":"open"}`); rec.Code != 400 {
 		t.Fatalf("expected 400 on status bypass: %d", rec.Code)
 	}
 	if rec := call("POST", "/api/delete?key=ctf/q200", `{}`); rec.Code != 400 {

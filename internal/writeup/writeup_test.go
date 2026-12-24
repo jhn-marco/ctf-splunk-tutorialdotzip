@@ -46,7 +46,7 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 	writeFile(t, filepath.Join(a12, "report.md"), "# PART 2: INVESTIGATION REPORT\n")
 	writeFile(t, filepath.Join(a12, "A12_extract.spl"), `index=tutorial "Failed password" | rex "(?<ssh_user>\S+)"`)
 	writeFile(t, filepath.Join(a12, "screenshots", "03.png"), "png")
-	writeFile(t, filepath.Join(a12, ".status"), `{"status":"draft"}`)
+	writeFile(t, filepath.Join(a12, ".status"), `{"status":"open"}`)
 
 	a02 := filepath.Join(tickets, "level-01", "a02-web-404")
 	writeFile(t, filepath.Join(a02, "report.md"), "# PART 1: ASSIGNMENT\n\n| Assignment ID | `A02` |\n| Assignment Title | Find Page Not Found Errors |\n| Level | `1 - SPL Fundamentals` |\n\n---\n\n# PART 2: INVESTIGATION REPORT\n\n## 1. Investigation Objective\n\nFind all HTTP 404 events on the web servers.\n\n## 2. SPL Query\n")
@@ -56,6 +56,7 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 
 	a03 := filepath.Join(tickets, "level-01", "a03-404-single-day")
 	writeFile(t, filepath.Join(a03, "assignment.md"), "| Assignment ID | `A03` |\n| Assignment Title | Limit the 404 Search to a Single Day |\n| Level | `1 - SPL Fundamentals` |\n")
+	// Legacy draft statuses load as open.
 	writeFile(t, filepath.Join(a03, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n**End of Investigation Report**\n")
 	writeFile(t, filepath.Join(a03, ".status"), `{"status":"draft"}`)
 
@@ -94,7 +95,7 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 	for _, want := range []string{
 		"Curated assignment framing.", "Curated assignment reflection.", markerStart, markerEnd,
 		"## Assignment progress", "A01", "Build a Data Inventory", "closed", "2026-12-19",
-		"a12-extract-ssh-ip", "draft",
+		"a12-extract-ssh-ip", "open",
 		"## Investigation deep dives",
 		"### A01 — Build a Data Inventory", "stats count by index, sourcetype",
 		"../tickets/level-01/a01-build-inventory/screenshots/01.png",
@@ -102,7 +103,7 @@ func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 		"**Status:** closed · submitted 2026-12-20 · [Report](../tickets/level-01/a02-web-404/report.md)",
 		"index=tutorial sourcetype=access_combined status=404",
 		"### A03 — Limit the 404 Search to a Single Day",
-		"Draft assignment — the investigation report is still in progress.",
+		"Open assignment — the investigation report is still in progress.",
 		"# Query not saved for this ticket",
 		"### A12 — Extract SSH User and IP", "Extracts username and source IP from raw SSH text",
 		"Evidence: no screenshot attached yet.",

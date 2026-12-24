@@ -107,7 +107,37 @@ func TestImportStartsOpenWithNoReportBlocks(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &ticket); err != nil {
 		t.Fatal(err)
 	}
-	if len(ticket.Blocks) != 4 || ticket.Status.Status != "draft" {
+	if len(ticket.Blocks) != 4 || ticket.Status.Status != "open" {
 		t.Fatalf("saved ticket = %d blocks status %q: %+v", len(ticket.Blocks), ticket.Status.Status, ticket.Blocks)
+	}
+
+	rec = call("POST", "/api/status?key="+imported.Key, `{"status":"closed"}`)
+	if rec.Code != 200 {
+		t.Fatalf("close status %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = call("GET", "/api/ticket?key="+imported.Key, "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &ticket); err != nil {
+		t.Fatal(err)
+	}
+	if ticket.Status.Status != "closed" || ticket.Status.Submitted == "" {
+		t.Fatalf("closed ticket status = %+v", ticket.Status)
+	}
+	rec = call("POST", "/api/status?key="+imported.Key, `{"status":"open"}`)
+	if rec.Code != 200 {
+		t.Fatalf("reopen status %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = call("GET", "/api/ticket?key="+imported.Key, "")
+	var reopened struct {
+		Status status `json:"status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &reopened); err != nil {
+		t.Fatal(err)
+	}
+	if reopened.Status.Status != "open" || reopened.Status.Submitted != "" {
+		t.Fatalf("reopened ticket status = %+v", reopened.Status)
+	}
+	rec = call("POST", "/api/status?key="+imported.Key, `{"status":"draft"}`)
+	if rec.Code != 400 {
+		t.Fatalf("draft status = %d, want 400", rec.Code)
 	}
 }

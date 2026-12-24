@@ -1,7 +1,6 @@
 function updateCounts() {
   $('count-all').textContent = tickets.length;
   $('count-open').textContent = tickets.filter(t => (t.status || 'open') === 'open').length;
-  $('count-draft').textContent = tickets.filter(t => t.status === 'draft').length;
   $('count-closed').textContent = tickets.filter(t => t.status === 'closed').length;
 }
 function filteredTickets() {
@@ -185,7 +184,7 @@ async function reopenTicket() {
     danger: true
   });
   if (!ok) return;
-  await setStatus('draft');
+  await setStatus('open');
 }
 
 async function setStatus(status) {
@@ -197,7 +196,7 @@ async function setStatus(status) {
     });
     if (result && result.git_warning) showGitWarning(result.git_warning); else clearGitWarning();
     toast(status === 'closed' ? 'Assignment closed.' : 'Assignment reopened.', 'ok');
-    activeTab = status === 'closed' ? 'closed' : 'draft';
+    activeTab = status === 'closed' ? 'closed' : 'open';
     setTab(activeTab);
     await refresh(currentKey);
     if (result && result.git_warning) showGitWarning(result.git_warning);

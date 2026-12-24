@@ -114,7 +114,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 				_ = ensureCTFDir(d)
 			}
 		}
-		dir, p1, _, ok := loadFull(key)
+		dir, p1, oldBlocks, ok := loadFull(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
 			return
@@ -206,18 +206,13 @@ func api(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		cleanupOrphanScreenshotsBlocks(dir, blocks)
-		startedDraft := false
-		if st.Status == "open" && reportSaved {
-			st.Status = "draft"
-			writeStatus(dir, st)
-			startedDraft = true
-		}
+		firstReport := st.Status == "open" && reportSaved && !hasRealReportContent(oldBlocks)
 		resp := map[string]any{"ok": true, "status": st.Status}
 		commitMsg := ""
-		if startedDraft {
-			commitMsg = ticketCommitID(dir, key) + ": draft started"
-		} else if isCTFKey {
+		if isCTFKey {
 			commitMsg = "CTF " + strings.TrimPrefix(key, "ctf/q") + ": save report"
+		} else if firstReport {
+			commitMsg = ticketCommitID(dir, key) + ": report started"
 		}
 		if commitMsg != "" {
 			if warn := gitCommitTicket(dir, commitMsg); warn != "" {
@@ -247,16 +242,18 @@ func api(w http.ResponseWriter, r *http.Request) {
 				fail(w, 400, "Submit needs report content and at least one screenshot.")
 				return
 			}
-			if st.Status == "draft" {
-				action = "closed"
+			if st.Status == "closed" {
+				fail(w, 400, "ticket is already closed")
+				return
 			}
 			st.Status, st.Submitted = "closed", time.Now().Format("2006-01-02")
-		case "draft":
+			action = "closed"
+		case "open":
 			if st.Status != "closed" {
 				fail(w, 400, "ticket is not closed")
 				return
 			}
-			st.Status, st.Submitted = "draft", ""
+			st.Status, st.Submitted = "open", ""
 			action = "reopened"
 		default:
 			fail(w, 400, "bad status")
