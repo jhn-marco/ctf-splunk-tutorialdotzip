@@ -14,7 +14,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 
 ## Assignment progress
 
-12 of 13 assignments closed with a saved report and evidence.
+13 of 13 assignments closed with a saved report and evidence.
 
 | ID | Assignment | Level | Status | Submitted | Query | Report |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 | A10 | Find Unusually Small Successful Responses on www2 | 2 - Data Analysis | closed | 2026-12-21 | [SPL](../tickets/level-02/a10-find-unusually-small-successful-responses-on-www2/A10_small_responses_www2.spl) | [Report](../tickets/level-02/a10-find-unusually-small-successful-responses-on-www2/report.md) |
 | A11 | Prepare a Report-Ready Table of 503 Errors on www1 | 2 - Data Analysis | closed | 2026-12-21 | [SPL](../tickets/level-02/a11-prepare-a-report-ready-table-of-503-errors-on-www1/A11_report_ready_503_table.spl) | [Report](../tickets/level-02/a11-prepare-a-report-ready-table-of-503-errors-on-www1/report.md) |
 | A12 | Extract the Username and Source IP from Failed SSH Logins | 2 - Data Analysis | closed | 2026-12-22 | [SPL](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/A12_extract_ssh_user_and_ip.spl) | [Report](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/report.md) |
-| A13 | Validate and Summarize the Vendor Sales Log Fields | 2 - Data Analysis | open |  | [SPL](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/A13_validate_vendor_sales.spl) | [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md) |
+| A13 | Validate and Summarize the Vendor Sales Log Fields | 2 - Data Analysis | closed | 2026-12-24 | [SPL](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/A13_validate_vendor_sales.spl) | [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md) |
 
 ## Investigation deep dives
 
@@ -547,13 +547,14 @@ The security lead should review the top IPs in Part C before taking action, beca
 
 ### A13 — Validate and Summarize the Vendor Sales Log Fields
 
-**Status:** open · [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md)
+**Status:** closed · submitted 2026-12-24 · [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md)
 
-Open assignment — the investigation report is still in progress.
+Validate the fields in the vendor sales log (index tutorial, sourcetype vendor_sales, All time). Check that the account ID has a consistent length, and summarize events by code.
 
 **SPL query**
 
 ````spl
+--- Query 1 ---
 ```spl
 index=tutorial sourcetype="vendor_sales"
 | head  10
@@ -561,14 +562,47 @@ index=tutorial sourcetype="vendor_sales"
 ```
 
 ### Query Explanation
-
+- lists the 10 newest events and shows the time, vendor ID, code and account ID, so the field values can be read and compared with the raw text.
 
 ### Evidence
+![screenshot 03.png](screenshots/03.png)
+
+--- Query 2 ---
+```spl
+index=tutorial sourcetype="vendor_sales"
+| eval acct_id_length = len(AcctID)
+| stats count by  acct_id_length
+```
+
+### Query Explanation
+- measures the length of the account ID in every event and counts how many events have each length. It shows whether the account IDs are consistent.
+
+### Evidence
+![screenshot 02.png](screenshots/02.png)
+
+--- Query 3 ---
+```spl
+index=tutorial sourcetype="vendor_sales"
+| stats count by Code
+| sort - count
+```
+
+### Query Explanation
+counts the events for each code and lists the largest group first. It gives a first summary of the data by code.
+
+### Evidence
+![screenshot 01.png](screenshots/01.png)
 ````
 
-**Evidence**
+**Query explanation**
 
-No screenshot attached yet.
+- lists the 10 newest events and shows the time, vendor ID, code and account ID, so the field values can be read and compared with the raw text.
+
+**Evidence (3 screenshots)**
+
+| Screenshot 1 | Screenshot 2 | Screenshot 3 |
+| --- | --- | --- |
+| ![A13 screenshot 01.png](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/screenshots/01.png) | ![A13 screenshot 02.png](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/screenshots/02.png) | ![A13 screenshot 03.png](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/screenshots/03.png) |
 
 <!-- END AUTO-GENERATED CONTENT -->
 
