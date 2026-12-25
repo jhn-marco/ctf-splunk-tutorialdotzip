@@ -1,0 +1,22 @@
+services:
+  ticketing:
+    build: .
+    image: splunk-ticketing:local
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      TICKETS_DIR: /app/tickets
+      PORTFOLIO_DIR: /writeups
+      CTF_CONTENT_DIR: /app/samples/ctf
+      HOST: 0.0.0.0
+      PORT: "8080"
+      # PORTFOLIO_AUTO_SYNC: "0"
+    volumes:
+      # Ticket briefs and local hydrated evidence.
+      - ./tickets:/app/tickets
+      # Sibling writeups repo; created automatically by the app if missing.
+      - ../writeups:/writeups
+      # Optional real BOTSv3 bank (not baked into the image):
+      # - ./botsv3content:/app/botsv3content:ro
+    restart: unless-stopped

@@ -441,7 +441,7 @@ func copyPortfolioAssets(tutorialDir, botsDir string, warnings *[]string) error 
 	}
 	if tutorialDataSrc != "" {
 		dst := filepath.Join(tutorialDir, "tutorialdata.zip")
-		if err := copyFileIfChanged(tutorialDataSrc, dst); err != nil {
+		if err := copyFileIfChanged(tutorialDataSrc, dst); err != nil && !os.IsNotExist(err) {
 			*warnings = append(*warnings, "tutorial dataset not synced: "+err.Error())
 		}
 	}

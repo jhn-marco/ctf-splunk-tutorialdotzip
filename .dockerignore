@@ -1,0 +1,16 @@
+.git/
+.gitignore
+.freebuff/
+botsv3content/
+docs/WRITEUP.md
+docs/CTF_WRITEUP.md
+*.local
+.env
+
+# Ticket evidence lives in ../writeups, not in the image.
+tickets/ctf/
+tickets/**/.status
+tickets/**/.ctf
+tickets/**/report.md
+tickets/**/*.spl
+tickets/**/screenshots/

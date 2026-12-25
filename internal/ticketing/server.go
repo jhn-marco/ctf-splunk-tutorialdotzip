@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ var (
 var levelNames = map[string]string{"1": "spl fundamentals", "2": "data analysis", "3": "intermediate spl", "4": "advanced spl", "5": "production simulations"}
 
 // Run starts the local ticketing server. Configuration comes from TICKETS_DIR,
-// CTF_CONTENT_DIR, and PORT environment variables.
+// CTF_CONTENT_DIR, HOST, and PORT environment variables.
 func Run() error {
 	var err error
 	ticketsDir, err = resolveTicketsDir()
@@ -103,7 +104,11 @@ func Run() error {
 	if port == "" {
 		port = "8080"
 	}
-	addr := "127.0.0.1:" + port
+	host := strings.TrimSpace(os.Getenv("HOST"))
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	addr := net.JoinHostPort(host, port)
 	log.Printf("Ticketing running at http://%s (tickets: %s)", addr, ticketsDir)
 	return http.ListenAndServe(addr, guard(mux))
 }

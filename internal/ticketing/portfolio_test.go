@@ -220,7 +220,8 @@ func TestPortfolioAutoCreatesFolder(t *testing.T) {
 	ticketsDir, ticketsRepo = tickets, ""
 	portfolioDir = portfolio
 	portfolioTemplateDir = repoPath("docs", "templates", "portfolio")
-	tutorialDataSrc, ctfQuestionsSrc = "", ""
+	// A missing tutorial dataset is optional and must not produce a warning.
+	tutorialDataSrc, ctfQuestionsSrc = filepath.Join(root, "missing-tutorialdata.zip"), ""
 	ctfContent = testCTFBank(t)
 
 	if warn := syncPortfolioLocked("first run"); warn != "" {
