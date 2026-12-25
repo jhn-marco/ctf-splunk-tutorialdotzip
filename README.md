@@ -56,7 +56,7 @@ Then open `http://127.0.0.1:8080`. Environment variables:
 - `TICKETS_DIR` — tickets root (default `tickets`)
 - `CTF_CONTENT_DIR` — folder with `ctf_questions.csv`, `ctf_answers.csv`, `ctf_hints.csv`
 - `PORT` — listen port (default `8080`)
-- `PORTFOLIO_DIR` — public portfolio repo (default `../writeups`); disable with `PORTFOLIO_AUTO_SYNC=0`
+- `PORTFOLIO_DIR` — public portfolio repo (default `../writeups`, created automatically at startup if missing); disable with `PORTFOLIO_AUTO_SYNC=0`
 - `PORTFOLIO_TEMPLATES`, `TUTORIAL_DATA`, `CTF_QUESTIONS_CSV` — override portfolio viewer/README template dir, `tutorialdata.zip`, and `ctf_questions.csv` sources
 
 The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `botsv3content/` (real BOTSv3 bank, kept local via `.gitignore`) or falls back to `samples/ctf/` (small synthetic bank with fake flags).

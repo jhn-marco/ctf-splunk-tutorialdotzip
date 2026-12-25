@@ -197,6 +197,49 @@ func TestGitCommitTicketPushesBothRepos(t *testing.T) {
 	}
 }
 
+func TestPortfolioAutoCreatesFolder(t *testing.T) {
+	old := struct {
+		ticketsDir, ticketsRepo, portfolioDir, templateDir, tutorialData, questionsCSV string
+		ctfContent                                                                     *ctfBank
+	}{ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir, tutorialDataSrc, ctfQuestionsSrc, ctfContent}
+	defer func() {
+		ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir = old.ticketsDir, old.ticketsRepo, old.portfolioDir, old.templateDir
+		tutorialDataSrc, ctfQuestionsSrc, ctfContent = old.tutorialData, old.questionsCSV, old.ctfContent
+	}()
+
+	root := t.TempDir()
+	tickets := filepath.Join(root, "tickets")
+	ticket := filepath.Join(tickets, "level-01", "a01-inventory")
+	writeTestFile(t, filepath.Join(ticket, "assignment.md"), "# brief\n")
+	writeTestFile(t, filepath.Join(ticket, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nDone.\n")
+	writeTestFile(t, filepath.Join(ticket, "A01.spl"), "index=tutorial\n")
+	writeTestFile(t, filepath.Join(ticket, "screenshots", "01.png"), "png")
+	writeTestFile(t, filepath.Join(ticket, ".status"), `{"status":"closed"}`)
+
+	portfolio := filepath.Join(root, "new-writeups")
+	ticketsDir, ticketsRepo = tickets, ""
+	portfolioDir = portfolio
+	portfolioTemplateDir = repoPath("docs", "templates", "portfolio")
+	tutorialDataSrc, ctfQuestionsSrc = "", ""
+	ctfContent = testCTFBank(t)
+
+	if warn := syncPortfolioLocked("first run"); warn != "" {
+		t.Fatalf("syncPortfolioLocked: %s", warn)
+	}
+	for _, rel := range []string{
+		"index.html",
+		"splunktutorial/tutorial-write-up.md",
+		"splunktutorial/assignments/level-01/a01-inventory/report.md",
+		"splunktutorial/assignments/level-01/a01-inventory/.status",
+		"splunktutorial/assignments/level-01/a01-inventory/screenshots/01.png",
+		"splunkbotsv3/botsv3-write-up.md",
+	} {
+		if _, err := os.Stat(filepath.Join(portfolio, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("missing generated file %s: %v", rel, err)
+		}
+	}
+}
+
 func TestHydrateTicketsFromPortfolio(t *testing.T) {
 	oldTickets, oldPortfolio := ticketsDir, portfolioDir
 	defer func() { ticketsDir, portfolioDir = oldTickets, oldPortfolio }()

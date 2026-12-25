@@ -77,7 +77,7 @@ func resolvePortfolioConfig() {
 		if _, err := os.Stat(portfolioDir); err == nil {
 			log.Printf("Portfolio auto-sync: %s", portfolioDir)
 		} else {
-			log.Printf("WARNING: portfolio auto-sync disabled: %s does not exist", portfolioDir)
+			log.Printf("Portfolio auto-sync: %s (will be created)", portfolioDir)
 		}
 	}
 }
@@ -188,8 +188,8 @@ func syncPortfolioLocked(message string) string {
 	if ticketsDir == "" {
 		return "portfolio auto-sync skipped: tickets dir not set"
 	}
-	if info, err := os.Stat(portfolioDir); err != nil || !info.IsDir() {
-		return "portfolio auto-sync skipped: " + portfolioDir + " does not exist"
+	if err := os.MkdirAll(portfolioDir, 0o755); err != nil {
+		return "portfolio auto-sync failed: " + err.Error()
 	}
 
 	tutorialDir := filepath.Join(portfolioDir, "splunktutorial")
@@ -217,6 +217,11 @@ func syncPortfolioLocked(message string) string {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
 
+	// A freshly generated writeups folder may not be a git repo yet. Keep the
+	// generated files and skip commit/push until the folder has its own repo.
+	if root, err := detectRepoRoot(portfolioDir); err != nil || filepath.Clean(root) != filepath.Clean(portfolioDir) {
+		return strings.Join(warnings, "; ")
+	}
 	add := exec.Command("git", "-C", portfolioDir, "add", "-A")
 	if out, err := add.CombinedOutput(); err != nil {
 		return "portfolio git add failed: " + strings.TrimSpace(string(out)) + " (" + err.Error() + ")"

@@ -55,6 +55,11 @@ func Run() error {
 	} else {
 		log.Printf("Ticket data hydrated from portfolio: %s", portfolioDir)
 	}
+	if warn := syncPortfolioLocked("sync portfolio"); warn != "" {
+		log.Printf("WARNING: portfolio auto-sync: %s", warn)
+	} else if portfolioDir != "" {
+		log.Printf("Portfolio writeups ready: %s", portfolioDir)
+	}
 
 	if dir, err := resolveCTFContentDir(); err != nil {
 		log.Printf("WARNING: CTF mode disabled: %v", err)
