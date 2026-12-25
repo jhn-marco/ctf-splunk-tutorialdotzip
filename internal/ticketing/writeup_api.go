@@ -15,12 +15,13 @@ type writeupDoc struct {
 }
 
 var writeupDocSpecs = []struct {
-	Kind  string
-	Title string
-	File  string
+	Kind          string
+	Title         string
+	File          string
+	PortfolioFile string
 }{
-	{Kind: "assignments", Title: "Assignment Write-up", File: "docs/WRITEUP.md"},
-	{Kind: "ctf", Title: "CTF Write-up", File: "docs/CTF_WRITEUP.md"},
+	{Kind: "assignments", Title: "Assignment Write-up", File: "docs/WRITEUP.md", PortfolioFile: "splunktutorial/tutorial-write-up.md"},
+	{Kind: "ctf", Title: "CTF Write-up", File: "docs/CTF_WRITEUP.md", PortfolioFile: "splunkbotsv3/botsv3-write-up.md"},
 }
 
 func loadWriteupDocs() []writeupDoc {
@@ -28,15 +29,26 @@ func loadWriteupDocs() []writeupDoc {
 	out := make([]writeupDoc, 0, len(writeupDocSpecs))
 	for _, spec := range writeupDocSpecs {
 		doc := writeupDoc{Kind: spec.Kind, Title: spec.Title, File: spec.File}
+		var candidates []string
 		if docsDir != "" {
-			path := filepath.Join(docsDir, filepath.Base(spec.File))
-			if info, err := os.Stat(path); err == nil && !info.IsDir() {
-				if data, err := os.ReadFile(path); err == nil {
-					doc.Exists = true
-					doc.Updated = info.ModTime().Format("2006-01-02 15:04")
-					doc.Content = string(data)
-				}
+			candidates = append(candidates, filepath.Join(docsDir, filepath.Base(spec.File)))
+		}
+		if portfolioDir != "" && spec.PortfolioFile != "" {
+			candidates = append(candidates, filepath.Join(portfolioDir, filepath.FromSlash(spec.PortfolioFile)))
+		}
+		for _, path := range candidates {
+			info, err := os.Stat(path)
+			if err != nil || info.IsDir() {
+				continue
 			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			doc.Exists = true
+			doc.Updated = info.ModTime().Format("2006-01-02 15:04")
+			doc.Content = string(data)
+			break
 		}
 		out = append(out, doc)
 	}

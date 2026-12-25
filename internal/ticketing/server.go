@@ -50,6 +50,11 @@ func Run() error {
 	}
 
 	resolvePortfolioConfig()
+	if err := hydrateTicketsFromPortfolio(); err != nil {
+		log.Printf("WARNING: could not restore ticket data from portfolio: %v", err)
+	} else {
+		log.Printf("Ticket data hydrated from portfolio: %s", portfolioDir)
+	}
 
 	if dir, err := resolveCTFContentDir(); err != nil {
 		log.Printf("WARNING: CTF mode disabled: %v", err)

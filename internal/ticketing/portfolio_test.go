@@ -21,7 +21,7 @@ func gitCmd(t *testing.T, dir string, args ...string) {
 func TestPortfolioAutoSync(t *testing.T) {
 	old := struct {
 		ticketsDir, ticketsRepo, portfolioDir, templateDir, tutorialData, questionsCSV string
-		ctfContent                                                                   *ctfBank
+		ctfContent                                                                     *ctfBank
 	}{ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir, tutorialDataSrc, ctfQuestionsSrc, ctfContent}
 	defer func() {
 		ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir = old.ticketsDir, old.ticketsRepo, old.portfolioDir, old.templateDir
@@ -79,11 +79,14 @@ func TestPortfolioAutoSync(t *testing.T) {
 		"splunktutorial/assignments/level-01/a01-inventory/assignment.md",
 		"splunktutorial/assignments/level-01/a01-inventory/report.md",
 		"splunktutorial/assignments/level-01/a01-inventory/A01.spl",
+		"splunktutorial/assignments/level-01/a01-inventory/.status",
 		"splunktutorial/assignments/level-01/a01-inventory/screenshots/01.png",
 		"splunktutorial/tutorialdata.zip",
 		"splunkbotsv3/botsv3-write-up.md",
 		"splunkbotsv3/ctf/q200/report.md",
 		"splunkbotsv3/ctf/q200/query.spl",
+		"splunkbotsv3/ctf/q200/.ctf",
+		"splunkbotsv3/ctf/q200/.status",
 		"splunkbotsv3/ctf/q200/screenshots/01.png",
 		"splunkbotsv3/questions.csv",
 	}
@@ -93,10 +96,7 @@ func TestPortfolioAutoSync(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{
-		"splunktutorial/assignments/level-01/a01-inventory/.status",
 		"splunktutorial/assignments/level-01/a01-inventory/scratch.txt",
-		"splunkbotsv3/ctf/q200/.ctf",
-		"splunkbotsv3/ctf/q200/.status",
 	} {
 		if _, err := os.Stat(filepath.Join(portfolio, filepath.FromSlash(rel))); !os.IsNotExist(err) {
 			t.Errorf("unexpected private file %s", rel)
@@ -141,7 +141,7 @@ func TestPortfolioAutoSync(t *testing.T) {
 func TestGitCommitTicketPushesBothRepos(t *testing.T) {
 	old := struct {
 		ticketsDir, ticketsRepo, portfolioDir, templateDir, tutorialData, questionsCSV string
-		ctfContent                                                                   *ctfBank
+		ctfContent                                                                     *ctfBank
 	}{ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir, tutorialDataSrc, ctfQuestionsSrc, ctfContent}
 	defer func() {
 		ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir = old.ticketsDir, old.ticketsRepo, old.portfolioDir, old.templateDir
@@ -193,6 +193,42 @@ func TestGitCommitTicketPushesBothRepos(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(tc.dir, filepath.FromSlash(tc.want))); err != nil {
 			t.Errorf("missing %s in %s: %v", tc.want, tc.dir, err)
+		}
+	}
+}
+
+func TestHydrateTicketsFromPortfolio(t *testing.T) {
+	oldTickets, oldPortfolio := ticketsDir, portfolioDir
+	defer func() { ticketsDir, portfolioDir = oldTickets, oldPortfolio }()
+
+	root := t.TempDir()
+	tickets := filepath.Join(root, "tickets")
+	portfolio := filepath.Join(root, "writeups")
+	writeTestFile(t, filepath.Join(portfolio, "splunktutorial", "assignments", "level-01", "a01-inventory", "assignment.md"), "# brief\n")
+	writeTestFile(t, filepath.Join(portfolio, "splunktutorial", "assignments", "level-01", "a01-inventory", "report.md"), "# report\n")
+	writeTestFile(t, filepath.Join(portfolio, "splunktutorial", "assignments", "level-01", "a01-inventory", "A01.spl"), "index=tutorial\n")
+	writeTestFile(t, filepath.Join(portfolio, "splunktutorial", "assignments", "level-01", "a01-inventory", ".status"), `{"status":"closed"}`)
+	writeTestFile(t, filepath.Join(portfolio, "splunktutorial", "assignments", "level-01", "a01-inventory", "screenshots", "01.png"), "png")
+	writeTestFile(t, filepath.Join(portfolio, "splunkbotsv3", "ctf", "q200", "report.md"), "# ctf report\n")
+	writeTestFile(t, filepath.Join(portfolio, "splunkbotsv3", "ctf", "q200", ".ctf"), `{"number":"200","hintsUsed":1}`)
+	writeTestFile(t, filepath.Join(portfolio, "splunkbotsv3", "ctf", "q200", ".status"), `{"status":"open"}`)
+
+	ticketsDir, portfolioDir = tickets, portfolio
+	if err := hydrateTicketsFromPortfolio(); err != nil {
+		t.Fatalf("hydrateTicketsFromPortfolio: %v", err)
+	}
+	for _, rel := range []string{
+		"level-01/a01-inventory/assignment.md",
+		"level-01/a01-inventory/report.md",
+		"level-01/a01-inventory/A01.spl",
+		"level-01/a01-inventory/.status",
+		"level-01/a01-inventory/screenshots/01.png",
+		"ctf/q200/report.md",
+		"ctf/q200/.ctf",
+		"ctf/q200/.status",
+	} {
+		if _, err := os.Stat(filepath.Join(tickets, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("missing hydrated file %s: %v", rel, err)
 		}
 	}
 }

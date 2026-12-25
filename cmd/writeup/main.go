@@ -1,6 +1,6 @@
-// Command writeup regenerates docs/WRITEUP.md and docs/CTF_WRITEUP.md from the
-// current tickets and CTF progress. The server also does this automatically on
-// every ticket action.
+// Command writeup regenerates the public portfolio write-ups in ../writeups
+// from the current tickets and CTF progress. The server also does this
+// automatically on every ticket action.
 package main
 
 import (

@@ -75,26 +75,36 @@ func writeupBank() *ctfBank {
 	return nil
 }
 
-func refreshWriteupFor(dir, repoRoot string, bank *ctfBank) ([]string, error) {
-	return writeup.RefreshAll(writeup.Config{
-		TicketsDir: dir,
-		RepoRoot:   repoRoot,
-		Questions:  publicCTFQuestions(bank),
-	})
-}
-
-// RefreshWriteup regenerates docs/WRITEUP.md and docs/CTF_WRITEUP.md from the
-// configured tickets folder and CTF content directory. Used by cmd/writeup.
+// RefreshWriteup regenerates the public portfolio write-ups from the configured
+// tickets folder and CTF content directory. Used by cmd/writeup.
 func RefreshWriteup() ([]string, error) {
 	dir, err := resolveTicketsDir()
 	if err != nil {
 		return nil, err
 	}
-	repo := detectCodeRepoRoot()
-	if repo == "" {
-		return nil, fmt.Errorf("could not detect repo root")
+	ticketsDir = dir
+	resolvePortfolioConfig()
+	if portfolioDir == "" {
+		return nil, fmt.Errorf("portfolio repo not found (set PORTFOLIO_DIR)")
 	}
-	return refreshWriteupFor(dir, repo, writeupBank())
+	if err := hydrateTicketsFromPortfolio(); err != nil {
+		return nil, err
+	}
+	tutorialDir := filepath.Join(portfolioDir, "splunktutorial")
+	botsDir := filepath.Join(portfolioDir, "splunkbotsv3")
+	if err := os.MkdirAll(tutorialDir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(botsDir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := writePortfolioWriteups(tutorialDir, botsDir); err != nil {
+		return nil, err
+	}
+	return []string{
+		filepath.Join("splunktutorial", "tutorial-write-up.md"),
+		filepath.Join("splunkbotsv3", "botsv3-write-up.md"),
+	}, nil
 }
 
 func gitCommitTicket(ticketDir, message string) string {
@@ -109,15 +119,9 @@ func gitCommitTicket(ticketDir, message string) string {
 	gitMu.Lock()
 	defer gitMu.Unlock()
 
+	// The workspace repo tracks only ticket assignment briefs; generated
+	// write-ups are written to the public writeups repo by syncPortfolioLocked.
 	paths := []string{rel}
-	writeupWarning := ""
-	if ticketsRepo == detectCodeRepoRoot() {
-		if changed, err := refreshWriteupFor(ticketsDir, ticketsRepo, writeupBank()); err != nil {
-			writeupWarning = "write-up refresh failed: " + err.Error()
-		} else {
-			paths = append(paths, changed...)
-		}
-	}
 
 	addArgs := append([]string{"-C", ticketsRepo, "add", "-A", "--"}, paths...)
 	add := exec.Command("git", addArgs...)
@@ -131,13 +135,7 @@ func gitCommitTicket(ticketDir, message string) string {
 	if err := diff.Run(); err == nil {
 		// exit 0 => no staged changes in the working repo; still mirror the
 		// current state so a previously failed portfolio sync can recover.
-		if warn := syncPortfolioLocked(message); warn != "" {
-			if writeupWarning != "" {
-				return writeupWarning + "; " + warn
-			}
-			return warn
-		}
-		return writeupWarning
+		return syncPortfolioLocked(message)
 	} else {
 		// exit 1 means there are staged changes; other errors are real failures.
 		var ee *exec.ExitError
@@ -161,9 +159,6 @@ func gitCommitTicket(ticketDir, message string) string {
 	}
 	if warn := syncPortfolioLocked(message); warn != "" {
 		warnings = append(warnings, warn)
-	}
-	if writeupWarning != "" {
-		warnings = append(warnings, writeupWarning)
 	}
 	return strings.Join(warnings, "; ")
 }

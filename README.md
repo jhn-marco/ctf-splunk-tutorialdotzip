@@ -63,11 +63,7 @@ The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `botsv3conten
 
 ## Tickets
 
-Each ticket folder contains:
-- `assignment.md` — imported assignment brief (Part 1)
-- `report.md` — investigation report (Part 2, edited in the app)
-- `*.spl` — saved query
-- `screenshots/` — evidence images
+The workspace repo tracks only each ticket's `assignment.md` (the imported assignment brief, Part 1). All other ticket data — `report.md` (investigation report, Part 2), `*.spl` (saved query), `screenshots/` (evidence images), `.status`, and `.ctf` — is stored in the sibling `../writeups` repo. On startup the app restores missing or older ticket data from `../writeups`, and `syncportfolio` mirrors changes back there.
 
 Legacy combined `report.md` files (Part 1 + Part 2 in one file) are still supported for backward compatibility. The app will not create the tickets folder automatically.
 
@@ -82,10 +78,10 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 
 ## Auto-generated write-ups
 
-Two portfolio write-ups are regenerated on every ticket action and committed with the change:
+Two portfolio write-ups are regenerated in the `../writeups` repo on every ticket action and committed with the change:
 
-- `docs/WRITEUP.md` — assignment progress plus a deep dive for every assignment: SPL, query explanation, findings, verdict/limitations, recommendations, and all screenshots.
-- `docs/CTF_WRITEUP.md` — CTF scoreboard (solved points), solved notes, and hints revealed.
+- `splunktutorial/tutorial-write-up.md` — assignment progress plus a deep dive for every assignment: SPL, query explanation, findings, verdict/limitations, recommendations, and all screenshots.
+- `splunkbotsv3/botsv3-write-up.md` — CTF scoreboard (solved points), solved notes, and hints revealed.
 
 They are derived from current state (no answers/hint text). Edit framing in `docs/templates/` (`writeup-intro.md`, `writeup-outro.md`, `ctf-writeup-intro.md`, `ctf-writeup-outro.md`); the generator only replaces the marked auto section. Manual regen: `go run ./cmd/writeup`.
 

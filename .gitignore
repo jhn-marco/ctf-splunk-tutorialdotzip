@@ -2,14 +2,18 @@
 # Keep it local; use samples/ctf for the public demo bank.
 botsv3content/
 
-# Investigation reports are user-generated content; stored per-ticket and
-# mirrored to the public writeups repo, not version-controlled in workspace.
-report.md
+# Only assignment briefs are tracked in the workspace repo. All other ticket
+# data (reports, SPL, screenshots, status) lives in the ../writeups repo and is
+# restored from there when the app starts.
+tickets/**
+!tickets/
+!tickets/level-0*/
+!tickets/level-0*/*/
+!tickets/level-0*/*/assignment.md
 
-# Ticket SPL queries and screenshots stay local in the workspace; syncportfolio
-# mirrors them to the public writeups repo.
-*.spl
-screenshots/
+# Generated write-ups live in the public writeups repo, not in the workspace.
+docs/WRITEUP.md
+docs/CTF_WRITEUP.md
 
 # Local config / editor / OS files
 .env

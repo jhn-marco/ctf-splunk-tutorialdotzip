@@ -106,9 +106,76 @@ func SyncPortfolio(message string) (string, error) {
 	if portfolioDir == "" {
 		return "", fmt.Errorf("portfolio repo not found (set PORTFOLIO_DIR)")
 	}
+	if err := hydrateTicketsFromPortfolio(); err != nil {
+		return "", err
+	}
 	gitMu.Lock()
 	defer gitMu.Unlock()
 	return syncPortfolioLocked(message), nil
+}
+
+// hydrateTicketsFromPortfolio copies missing or older ticket data from the
+// public writeups repo into the local tickets folder. The workspace repo only
+// tracks assignment.md, so a fresh clone gets reports, SPL, screenshots, and
+// status files from the writeups repo.
+func hydrateTicketsFromPortfolio() error {
+	if portfolioDir == "" || ticketsDir == "" {
+		return nil
+	}
+	if err := hydrateTicketMirror(filepath.Join(portfolioDir, "splunktutorial", "assignments"), ticketsDir, "level-", isAssignmentEvidence); err != nil {
+		return err
+	}
+	return hydrateTicketMirror(filepath.Join(portfolioDir, "splunkbotsv3", "ctf"), filepath.Join(ticketsDir, "ctf"), "", isCTFEvidence)
+}
+
+func hydrateTicketMirror(srcRoot, dstRoot, prefix string, allowed func(string) bool) error {
+	entries, err := os.ReadDir(srcRoot)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || (prefix != "" && !strings.HasPrefix(entry.Name(), prefix)) {
+			continue
+		}
+		ticketDir := filepath.Join(srcRoot, entry.Name())
+		err := filepath.WalkDir(ticketDir, func(p string, d os.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				return nil
+			}
+			relTop, err := filepath.Rel(ticketDir, p)
+			if err != nil {
+				return err
+			}
+			if !allowed(filepath.ToSlash(relTop)) {
+				return nil
+			}
+			relRoot, err := filepath.Rel(srcRoot, p)
+			if err != nil {
+				return err
+			}
+			dst := filepath.Join(dstRoot, filepath.FromSlash(filepath.ToSlash(relRoot)))
+			if info, err := os.Stat(dst); err == nil && !info.IsDir() {
+				srcInfo, err := d.Info()
+				if err == nil && !srcInfo.ModTime().After(info.ModTime()) {
+					return nil
+				}
+			}
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+				return err
+			}
+			return copyFileIfChanged(p, dst)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // syncPortfolioLocked mirrors investigation data into the public portfolio
@@ -183,7 +250,7 @@ func isAssignmentEvidence(rel string) bool {
 	if filepath.Base(filepath.Dir(rel)) == "screenshots" {
 		return imgRe.MatchString(base)
 	}
-	return base == "assignment.md" || base == "report.md" || strings.HasSuffix(base, ".spl")
+	return base == "assignment.md" || base == "report.md" || base == ".status" || strings.HasSuffix(base, ".spl")
 }
 
 func isCTFEvidence(rel string) bool {
@@ -191,7 +258,7 @@ func isCTFEvidence(rel string) bool {
 	if filepath.Base(filepath.Dir(rel)) == "screenshots" {
 		return imgRe.MatchString(base)
 	}
-	return base == "report.md" || strings.HasSuffix(base, ".spl")
+	return base == "report.md" || base == ".status" || base == ".ctf" || strings.HasSuffix(base, ".spl")
 }
 
 // mirrorTicketEvidence copies allowlisted files from the top-level folders of
