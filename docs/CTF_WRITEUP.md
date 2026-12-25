@@ -40,6 +40,7 @@ No reports or evidence files attached to solved questions yet. Add a report to a
 | Q201 | 3 | in progress |
 | Q202 | 1 | in progress |
 | Q203 | 1 | in progress |
+| Q204 | 1 | in progress |
 
 ### Question bank coverage
 
