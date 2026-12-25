@@ -36,7 +36,7 @@ No reports or evidence files attached to solved questions yet. Add a report to a
 
 | Question | Hints revealed | Status |
 | --- | ---: | --- |
-| Q200 | 1 | in progress |
+| Q200 | 2 | in progress |
 | Q201 | 3 | in progress |
 
 ### Question bank coverage
