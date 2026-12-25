@@ -6,6 +6,11 @@ botsv3content/
 # mirrored to the public writeups repo, not version-controlled in workspace.
 report.md
 
+# Ticket SPL queries and screenshots stay local in the workspace; syncportfolio
+# mirrors them to the public writeups repo.
+*.spl
+screenshots/
+
 # Local config / editor / OS files
 .env
 *.local

@@ -1,3 +1,0 @@
-index=tutorial sourcetype="access_combined_wcookie"
-| stats count as event_count by host, status
-| sort - event_count
