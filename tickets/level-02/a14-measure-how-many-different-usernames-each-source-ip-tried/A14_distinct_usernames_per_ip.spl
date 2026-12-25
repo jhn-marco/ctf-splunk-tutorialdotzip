@@ -1,6 +1,28 @@
+--- Query 1 ---
 index=tutorial host IN (www1, www2, www3) "failed password" sourcetype="secure-2"
 | rex "(?i)failed password for (?:invalid user )?(?<user>\S+) from (?<src_ip>\d{1,3}(?:\.\d{1,3}){3})"
 | stats count as failed_attempts, 
         dc(user) as usernames,
         dc(host) as "number of hosts", by src_ip
 | sort 10 - usernames
+
+--- Query 2 ---
+index=tutorial host IN (www1, www2, www3) "failed password" sourcetype="secure-2"
+| rex "(?i)failed password for (?:invalid user )?(?<user>\S+) from (?<src_ip>\d{1,3}(?:\.\d{1,3}){3})"
+| where src_ip == "87.194.216.51"
+| stats count as failed_attempts, 
+        list(host) as list_host
+        values(host) as values_host
+        by src_ip
+
+--- Query 3 ---
+index=tutorial sourcetype="secure-2" host IN (www1, www2, www3) "failed password"
+| rex "(?i)failed password for (?:invalid user )?(?<user>\S+) from (?<src_ip>\d{1,3}(?:\.\d{1,3}){3})"
+| where src_ip="87.194.216.51"
+| stats count BY src_ip, user, host
+| sort 0 src_ip, user, host
+| stats sum(count) AS failed_attempts,
+        list(host) AS hosts,
+        list(count) AS attempts_per_host
+        BY src_ip, user
+| sort - failed_attempts
