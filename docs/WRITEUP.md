@@ -671,6 +671,10 @@ Open assignment — the investigation report is still in progress.
 
 No screenshot attached yet.
 
+**Recommendations**
+
+dasdas
+
 <!-- END AUTO-GENERATED CONTENT -->
 
 ## Engineering notes
