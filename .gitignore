@@ -2,6 +2,10 @@
 # Keep it local; use samples/ctf for the public demo bank.
 botsv3content/
 
+# Investigation reports are user-generated content; stored per-ticket and
+# mirrored to the public writeups repo, not version-controlled in workspace.
+report.md
+
 # Local config / editor / OS files
 .env
 *.local
