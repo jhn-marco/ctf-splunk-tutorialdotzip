@@ -14,7 +14,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 
 ## Assignment progress
 
-14 of 14 assignments closed with a saved report and evidence.
+14 of 15 assignments closed with a saved report and evidence.
 
 | ID | Assignment | Level | Status | Submitted | Query | Report |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -32,6 +32,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 | A12 | Extract the Username and Source IP from Failed SSH Logins | 2 - Data Analysis | closed | 2026-12-22 | [SPL](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/A12_extract_ssh_user_and_ip.spl) | [Report](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/report.md) |
 | A13 | Validate and Summarize the Vendor Sales Log Fields | 2 - Data Analysis | closed | 2026-12-24 | [SPL](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/A13_validate_vendor_sales.spl) | [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md) |
 | A14 | Measure How Many Different Usernames Each Source IP Tried | 2 - Data Analysis | closed | 2026-12-26 | [SPL](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/A14_distinct_usernames_per_ip.spl) | [Report](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/report.md) |
+| A15 | Chart Server Errors Over Time on the Web Servers | 2 - Data Analysis | open |  | — | [Report](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/report.md) |
 
 ## Investigation deep dives
 
@@ -653,6 +654,22 @@ bonus, this search shows, for IP 87.194.216.51, how many failed attempts each us
 **Recommendations**
 
 the security lead should review the top IPs by distinct usernames before taking action, because the counts show behavior, not intent.
+
+### A15 — Chart Server Errors Over Time on the Web Servers
+
+**Status:** open · [Report](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/report.md)
+
+Open assignment — the investigation report is still in progress.
+
+**SPL query**
+
+```spl
+# Query not saved for this ticket
+```
+
+**Evidence**
+
+No screenshot attached yet.
 
 <!-- END AUTO-GENERATED CONTENT -->
 
