@@ -14,7 +14,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 
 ## Assignment progress
 
-14 of 15 assignments closed with a saved report and evidence.
+15 of 15 assignments closed with a saved report and evidence.
 
 | ID | Assignment | Level | Status | Submitted | Query | Report |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ The sections below are generated from the current assignment tickets. Edit this 
 | A12 | Extract the Username and Source IP from Failed SSH Logins | 2 - Data Analysis | closed | 2026-12-22 | [SPL](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/A12_extract_ssh_user_and_ip.spl) | [Report](../tickets/level-02/a12-extract-the-username-and-source-ip-from-failed-ssh-logins/report.md) |
 | A13 | Validate and Summarize the Vendor Sales Log Fields | 2 - Data Analysis | closed | 2026-12-24 | [SPL](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/A13_validate_vendor_sales.spl) | [Report](../tickets/level-02/a13-validate-and-summarize-the-vendor-sales-log-fields/report.md) |
 | A14 | Measure How Many Different Usernames Each Source IP Tried | 2 - Data Analysis | closed | 2026-12-26 | [SPL](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/A14_distinct_usernames_per_ip.spl) | [Report](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/report.md) |
-| A15 | Chart Server Errors Over Time on the Web Servers | 2 - Data Analysis | open |  | — | [Report](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/report.md) |
+| A15 | Chart Server Errors Over Time on the Web Servers | 2 - Data Analysis | closed | 2026-12-26 | [SPL](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/A15_server_errors_over_time.spl) | [Report](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/report.md) |
 
 ## Investigation deep dives
 
@@ -657,19 +657,25 @@ the security lead should review the top IPs by distinct usernames before taking 
 
 ### A15 — Chart Server Errors Over Time on the Web Servers
 
-**Status:** open · [Report](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/report.md)
+**Status:** closed · submitted 2026-12-26 · [Report](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/report.md)
 
-Open assignment — the investigation report is still in progress.
+Time-Based Analysis / Web Operations investigation — see the saved SPL and report for details.
 
 **SPL query**
 
 ```spl
-# Query not saved for this ticket
+das
 ```
 
-**Evidence**
+**Query explanation**
 
-No screenshot attached yet.
+da
+
+**Evidence (1 screenshot)**
+
+| Screenshot 1 |
+| --- |
+| ![A15 screenshot 01.png](../tickets/level-02/a15-chart-server-errors-over-time-on-the-web-servers/screenshots/01.png) |
 
 **Recommendations**
 
