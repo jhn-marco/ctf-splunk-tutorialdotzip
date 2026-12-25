@@ -595,37 +595,22 @@ index=tutorial sourcetype="vendor_sales"
 
 **Status:** open · [Report](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/report.md)
 
-dasd
+Open assignment — the investigation report is still in progress.
 
 **SPL query**
 
 ```spl
---- Query 1 ---
-dasda
-
---- Query 2 ---
-das
+index=tutorial host IN (www1, www2, www3) "failed password" sourcetype="secure-2"
+| rex "(?i)failed password for (?:invalid user )?(?<user>\S+) from (?<src_ip>\d{1,3}(?:\.\d{1,3}){3})"
+| stats count as failed_attempts,
+        dc(user) as usernames,
+        dc(host) as "number of hosts", by src_ip
+| sort 10 - usernames
 ```
 
-**Query explanation**
+**Evidence**
 
-**Query 1**
-
-dasd
-
-**Query 2**
-
-dasdas
-
-**Evidence (2 screenshots)**
-
-| Screenshot 1 | Screenshot 2 |
-| --- | --- |
-| ![A14 screenshot 01.png](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/screenshots/01.png) | ![A14 screenshot 02.png](../tickets/level-02/a14-measure-how-many-different-usernames-each-source-ip-tried/screenshots/02.png) |
-
-**Recommendations**
-
-dsada
+No screenshot attached yet.
 
 <!-- END AUTO-GENERATED CONTENT -->
 
