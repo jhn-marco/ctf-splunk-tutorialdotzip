@@ -7,9 +7,9 @@ The **Capture the Flag** track applies the assignment workflow to the BOTSv3 Fro
 1. **Orient on the data** — identify which sourcetype and index hold the relevant telemetry before chasing a specific answer.
 2. **Pivot and correlate** — move from one indicator (an IAM user, a sender address, a host, a process) to related events across AWS, email, web, and endpoint logs.
 3. **Validate before submitting** — check counts and field extractions so a plausible guess doesn't cost a submission.
-4. **Document the technique** — a report is optional to solve, but saving an SPL query or a short technique description before submitting earns the 5-point bonus. Paid hints cost 10% / 25% / 40% of base points and require enough available earned points (`earned − hint spend`), so they are a deliberate trade-off.
+4. **Document the technique** — a report is optional to solve, but saving an SPL query or a short technique description before submitting earns the 5-point bonus. Hints are free and revealed one at a time; they never reduce your score.
 
-The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sections below are generated from CTF progress and separate **Solved points (net)**, **Hint spend**, and **Available to spend**. Edit this intro or `docs/templates/ctf-writeup-outro.md` for framing; the generator replaces only the marked auto section.
+The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sections below are generated from CTF progress and show **Solved points** and hints revealed. Edit this intro or `docs/templates/ctf-writeup-outro.md` for framing; the generator replaces only the marked auto section.
 
 <!-- BEGIN AUTO-GENERATED CTF CONTENT — edit docs/templates/ctf-writeup-intro.md or docs/templates/ctf-writeup-outro.md instead -->
 
@@ -20,9 +20,7 @@ The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sect
 | Questions | 58 |
 | Max points | 23340 |
 | Solved | 1 |
-| Solved points (net) | 50 |
-| Hint spend | 75 |
-| Available to spend | 0 |
+| Solved points | 50 |
 
 ### Solved questions
 
@@ -34,11 +32,12 @@ The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sect
 
 No reports or evidence files attached to solved questions yet. Add a report to a CTF question to earn the 5-point technique bonus and link it here.
 
-### Hint investment
+### Hints revealed
 
-| Question | Hints used | Points deducted | Status |
-| --- | ---: | ---: | --- |
-| Q201 | 3 | 75 | in progress |
+| Question | Hints revealed | Status |
+| --- | ---: | --- |
+| Q200 | 1 | in progress |
+| Q201 | 3 | in progress |
 
 ### Question bank coverage
 
@@ -56,10 +55,10 @@ No reports or evidence files attached to solved questions yet. Add a report to a
 
 The CTF mode is built into the same zero-dependency Go binary as the assignment workspace:
 
-- **Server-side grading.** Answer keys and hint text stay in server memory and are never sent to the browser before purchase; flags are compared exactly (case-sensitive, whitespace trimmed).
-- **Hint economy.** Purchased hints deduct `HintCost` from that question's potential score, require enough available earned points (`earned − hintSpent`), and the UI updates the live potential including any earned technique bonus. The scoreboard labels these separately as **Solved points (net)**, **Hint spend**, and **Available to spend**.
+- **Server-side grading.** Answer keys and hint text stay in server memory and are never sent to the browser before reveal; flags are compared exactly (case-sensitive, whitespace trimmed).
+- **Free hints.** Hints are revealed one at a time at no point cost and never deduct from a question's score; the UI shows the live potential including any earned technique bonus. The scoreboard reports **Solved points** and the number of hints revealed.
 - **Optional report, earned bonus.** A correct flag solves a question without a written report; the 5-point bonus requires an SPL query or technique description in the saved report, so no empty `report.md` is ever created or committed.
-- **Git-backed progress.** Each hint purchase, solve, report save, screenshot, or reset commits and pushes the question folder together with these generated write-ups.
+- **Git-backed progress.** Each hint reveal, solve, report save, screenshot, or reset commits and pushes the question folder together with these generated write-ups.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and [WRITEUP.md](WRITEUP.md) for the assignment track. Only a synthetic demo bank (`samples/ctf/`) is published with the repository; the real BOTSv3 answer key is kept local and excluded by `.gitignore`.
 
