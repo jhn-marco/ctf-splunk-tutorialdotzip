@@ -95,7 +95,7 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 
 ## Auto-generated write-ups
 
-Two portfolio write-ups are regenerated in the `../writeups` repo on every ticket action and committed with the change:
+Two portfolio write-ups are regenerated in the `../writeups` repo on every ticket action and committed with the change. Only closed assignments and solved CTF questions are published there; open ones are left out of both the write-ups and the mirrored evidence files:
 
 - `splunktutorial/tutorial-write-up.md` — assignment progress plus a deep dive for every assignment: SPL, query explanation, findings, verdict/limitations, recommendations, and all screenshots.
 - `splunkbotsv3/botsv3-write-up.md` — CTF scoreboard (solved points), solved notes, and hints revealed.

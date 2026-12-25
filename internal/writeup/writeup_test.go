@@ -173,6 +173,11 @@ Review the 690 events.
 	writeFile(t, filepath.Join(q200Dir, "query.spl"), "index=demo | head\n")
 	writeFile(t, filepath.Join(q200Dir, "screenshots", "01.png"), "png")
 
+	q201Dir := filepath.Join(tickets, "ctf", "q201")
+	writeFile(t, filepath.Join(q201Dir, ".ctf"), `{"number":"201","hintsUsed":2}`)
+	writeFile(t, filepath.Join(q201Dir, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nOpen work.\n")
+	writeFile(t, filepath.Join(q201Dir, "screenshots", "01.png"), "png")
+
 	cfg := Config{
 		TicketsDir: tickets,
 		RepoRoot:   root,
@@ -202,7 +207,6 @@ Review the 690 events.
 	for _, want := range []string{
 		"Curated assignment framing.", "Curated assignment reflection.", markerStart, markerEnd,
 		"## Assignment progress", "A01", "Build a Data Inventory", "closed", "2026-12-19",
-		"a12-extract-ssh-ip", "open",
 		"## Investigation deep dives",
 		"### A01 — Build a Data Inventory", "stats count by index, sourcetype",
 		"**SPL query**",
@@ -216,16 +220,20 @@ Review the 690 events.
 		"**Findings**", "Fact: 690 events were returned.", "Conclusion: The search isolates 404 events.",
 		"**Detection limitations**", "Counts only events logged as status 404.",
 		"**Recommendations**", "Review the 690 events.",
-		"### A03 — Limit the 404 Search to a Single Day",
-		"Open assignment — the investigation report is still in progress.",
-		"# Query not saved for this ticket",
-		"**Evidence**", "No screenshot attached yet.",
-		"### A12 — Extract SSH User and IP", "Extracts username and source IP from raw SSH text",
-		"**Verdict**", "True Positive", "**Explanation**", "Confirmed by failed login evidence.",
-		"Review the top IPs.",
 	} {
 		if !strings.Contains(a, want) {
 			t.Errorf("assignment write-up missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"### A03 — Limit the 404 Search to a Single Day",
+		"### A12 — Extract SSH User and IP",
+		"Open assignment — the investigation report is still in progress.",
+		"# Query not saved for this ticket",
+		"a12-extract-ssh-ip", "a03-404-single-day",
+	} {
+		if strings.Contains(a, unwanted) {
+			t.Errorf("assignment write-up should exclude open item %q", unwanted)
 		}
 	}
 	if strings.Contains(a, "## Selected investigation deep dives") {
@@ -245,6 +253,11 @@ Review the 690 events.
 	} {
 		if !strings.Contains(c, want) {
 			t.Errorf("CTF write-up missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"Q201", "Which S3 bucket", "Open work", "in progress"} {
+		if strings.Contains(c, unwanted) {
+			t.Errorf("CTF write-up should exclude unsolved item %q", unwanted)
 		}
 	}
 	for _, unwanted := range []string{"## Assignment progress", "## Investigation deep dives", "## Selected investigation deep dives", "Curated assignment", "A01", "| Points earned |", "| Points spent on hints |"} {

@@ -38,12 +38,25 @@ func TestPortfolioAutoSync(t *testing.T) {
 	writeTestFile(t, filepath.Join(q1, ".status"), `{"status":"closed","submitted":"2026-12-26"}`)
 	writeTestFile(t, filepath.Join(q1, "scratch.txt"), "private")
 
+	q1Open := filepath.Join(tickets, "level-01", "a02-open")
+	writeTestFile(t, filepath.Join(q1Open, "assignment.md"), "| Assignment ID | `A02` |\n| Assignment Title | Open Assignment |\n| Level | `1 - SPL Fundamentals` |\n")
+	writeTestFile(t, filepath.Join(q1Open, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nNot done.\n")
+	writeTestFile(t, filepath.Join(q1Open, "A02.spl"), "index=tutorial\n")
+	writeTestFile(t, filepath.Join(q1Open, "screenshots", "01.png"), "png")
+	writeTestFile(t, filepath.Join(q1Open, ".status"), `{"status":"open"}`)
+
 	q200 := filepath.Join(tickets, "ctf", "q200")
 	writeTestFile(t, filepath.Join(q200, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nAWS users.\n")
 	writeTestFile(t, filepath.Join(q200, "query.spl"), "index=botsv3\n")
 	writeTestFile(t, filepath.Join(q200, "screenshots", "01.png"), "png")
-	writeTestFile(t, filepath.Join(q200, ".ctf"), `{"number":"200","hintsUsed":1}`)
+	writeTestFile(t, filepath.Join(q200, ".ctf"), `{"number":"200","hintsUsed":1,"solvedAt":"2026-12-26","points":105}`)
 	writeTestFile(t, filepath.Join(q200, ".status"), `{"status":"open"}`)
+
+	q201 := filepath.Join(tickets, "ctf", "q201")
+	writeTestFile(t, filepath.Join(q201, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nStill open.\n")
+	writeTestFile(t, filepath.Join(q201, "query.spl"), "index=botsv3\n")
+	writeTestFile(t, filepath.Join(q201, ".ctf"), `{"number":"201","hintsUsed":2}`)
+	writeTestFile(t, filepath.Join(q201, ".status"), `{"status":"open"}`)
 
 	dataSrc := filepath.Join(root, "tutorialdata.zip")
 	writeTestFile(t, dataSrc, "zipdata")
@@ -97,9 +110,15 @@ func TestPortfolioAutoSync(t *testing.T) {
 	}
 	for _, rel := range []string{
 		"splunktutorial/assignments/level-01/a01-inventory/scratch.txt",
+		"splunktutorial/assignments/level-01/a02-open/assignment.md",
+		"splunktutorial/assignments/level-01/a02-open/report.md",
+		"splunkbotsv3/ctf/q201/report.md",
+		"splunkbotsv3/ctf/q201/query.spl",
+		"splunkbotsv3/ctf/q201/.ctf",
+		"splunkbotsv3/ctf/q201/.status",
 	} {
 		if _, err := os.Stat(filepath.Join(portfolio, filepath.FromSlash(rel))); !os.IsNotExist(err) {
-			t.Errorf("unexpected private file %s", rel)
+			t.Errorf("unexpected unpublished file %s", rel)
 		}
 	}
 	assignDoc, err := os.ReadFile(filepath.Join(portfolio, "splunktutorial", "tutorial-write-up.md"))
@@ -112,12 +131,18 @@ func TestPortfolioAutoSync(t *testing.T) {
 	if strings.Contains(string(assignDoc), "](../tickets/") {
 		t.Error("assignment write-up still has ../tickets/ links")
 	}
+	if strings.Contains(string(assignDoc), "Open Assignment") || strings.Contains(string(assignDoc), "a02-open") || strings.Contains(string(assignDoc), "A02") {
+		t.Error("assignment write-up contains open assignment")
+	}
 	ctfDoc, err := os.ReadFile(filepath.Join(portfolio, "splunkbotsv3", "botsv3-write-up.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(ctfDoc), "[tutorial-write-up.md](../splunktutorial/tutorial-write-up.md)") {
 		t.Error("CTF write-up missing portfolio cross-link")
+	}
+	if strings.Contains(string(ctfDoc), "Q201") {
+		t.Error("CTF write-up contains unsolved question")
 	}
 
 	// Verify the push reached the remote.

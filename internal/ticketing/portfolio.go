@@ -203,10 +203,10 @@ func syncPortfolioLocked(message string) string {
 	}
 
 	var warnings []string
-	if err := mirrorTicketEvidence(ticketsDir, assignDir, "level-", isAssignmentEvidence); err != nil {
+	if err := mirrorTicketEvidence(ticketsDir, assignDir, "level-", isAssignmentEvidence, isAssignmentPublished); err != nil {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
-	if err := mirrorTicketEvidence(filepath.Join(ticketsDir, "ctf"), ctfDir, "", isCTFEvidence); err != nil {
+	if err := mirrorTicketEvidence(filepath.Join(ticketsDir, "ctf"), ctfDir, "", isCTFEvidence, isCTFSolved); err != nil {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
 
@@ -266,11 +266,21 @@ func isCTFEvidence(rel string) bool {
 	return base == "report.md" || base == ".status" || base == ".ctf" || strings.HasSuffix(base, ".spl")
 }
 
+func isAssignmentPublished(dir string) bool {
+	return readStatus(dir).Status == "closed"
+}
+
+func isCTFSolved(dir string) bool {
+	return strings.TrimSpace(readCTFProgress(dir, "").SolvedAt) != ""
+}
+
 // mirrorTicketEvidence copies allowlisted files from the top-level folders of
 // ticketsDir that match prefix ("level-" or "ctf"), and removes destination
-// files that no longer exist in the source. Paths under dstRoot mirror the
-// relative paths under srcRoot (e.g. level-01/a01-.../report.md).
-func mirrorTicketEvidence(srcRoot, dstRoot, prefix string, allowed func(string) bool) error {
+// files that no longer exist in the source. Only folders accepted by publish
+// are mirrored; open assignments and unsolved CTF questions are left out.
+// Paths under dstRoot mirror the relative paths under srcRoot (e.g.
+// level-01/a01-.../report.md).
+func mirrorTicketEvidence(srcRoot, dstRoot, prefix string, allowed func(string) bool, publish func(string) bool) error {
 	entries, err := os.ReadDir(srcRoot)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -279,12 +289,8 @@ func mirrorTicketEvidence(srcRoot, dstRoot, prefix string, allowed func(string) 
 		return err
 	}
 	keep := map[string]bool{}
-	for _, entry := range entries {
-		if !entry.IsDir() || (prefix != "" && !strings.HasPrefix(entry.Name(), prefix)) {
-			continue
-		}
-		ticketDir := filepath.Join(srcRoot, entry.Name())
-		err := filepath.WalkDir(ticketDir, func(p string, d os.DirEntry, walkErr error) error {
+	mirrorTicket := func(ticketDir string) error {
+		return filepath.WalkDir(ticketDir, func(p string, d os.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
@@ -313,7 +319,35 @@ func mirrorTicketEvidence(srcRoot, dstRoot, prefix string, allowed func(string) 
 			keep[relRoot] = true
 			return nil
 		})
-		if err != nil {
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || (prefix != "" && !strings.HasPrefix(entry.Name(), prefix)) {
+			continue
+		}
+		base := filepath.Join(srcRoot, entry.Name())
+		if prefix != "" {
+			levels, err := os.ReadDir(base)
+			if err != nil {
+				return err
+			}
+			for _, level := range levels {
+				if !level.IsDir() {
+					continue
+				}
+				ticketDir := filepath.Join(base, level.Name())
+				if publish != nil && !publish(ticketDir) {
+					continue
+				}
+				if err := mirrorTicket(ticketDir); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if publish != nil && !publish(base) {
+			continue
+		}
+		if err := mirrorTicket(base); err != nil {
 			return err
 		}
 	}

@@ -212,16 +212,16 @@ func renderAssignments(cfg Config) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString("## Assignment progress\n\n")
-	closed := 0
+	published := make([]assignment, 0, len(assignments))
 	for _, a := range assignments {
 		if a.Status == "closed" {
-			closed++
+			published = append(published, a)
 		}
 	}
-	fmt.Fprintf(&b, "%d of %d assignments closed with a saved report and evidence.\n\n", closed, len(assignments))
+	fmt.Fprintf(&b, "%d of %d assignments closed with a saved report and evidence.\n\n", len(published), len(assignments))
 	b.WriteString("| ID | Assignment | Level | Status | Submitted | Query | Report |\n")
 	b.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
-	for _, a := range assignments {
+	for _, a := range published {
 		title := a.Title
 		if title == "" {
 			title = strings.ReplaceAll(strings.ReplaceAll(filepath.Base(a.Dir), "-", " "), "_", " ")
@@ -238,7 +238,7 @@ func renderAssignments(cfg Config) (string, error) {
 			a.ID, escapeCell(title), escapeCell(a.Level), a.Status, a.Submitted, q, r)
 	}
 	b.WriteString("\n## Investigation deep dives\n\n")
-	for _, a := range assignments {
+	for _, a := range published {
 		writeAssignmentDeepDive(&b, a, cfg.AssignmentLinkPrefix)
 	}
 	return b.String(), nil
@@ -651,14 +651,10 @@ func renderCTF(cfg Config) string {
 	var hintLines []string
 	for _, q := range cfg.Questions {
 		p := readProgress(filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number))
-		if p.HintsUsed == 0 {
+		if p.HintsUsed == 0 || p.SolvedAt == "" {
 			continue
 		}
-		state := "in progress"
-		if p.SolvedAt != "" {
-			state = "solved"
-		}
-		hintLines = append(hintLines, fmt.Sprintf("| Q%s | %d | %s |\n", q.Number, p.HintsUsed, state))
+		hintLines = append(hintLines, fmt.Sprintf("| Q%s | %d | solved |\n", q.Number, p.HintsUsed))
 	}
 	if len(hintLines) == 0 {
 		b.WriteString("No hints revealed yet.\n")
