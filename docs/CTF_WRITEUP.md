@@ -21,7 +21,7 @@ The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sect
 | Max points | 23340 |
 | Solved | 1 |
 | Solved points (net) | 50 |
-| Hint spend | 110 |
+| Hint spend | 75 |
 | Available to spend | 0 |
 
 ### Solved questions
@@ -38,7 +38,6 @@ No reports or evidence files attached to solved questions yet. Add a report to a
 
 | Question | Hints used | Points deducted | Status |
 | --- | ---: | ---: | --- |
-| Q200 | 2 | 35 | in progress |
 | Q201 | 3 | 75 | in progress |
 
 ### Question bank coverage
