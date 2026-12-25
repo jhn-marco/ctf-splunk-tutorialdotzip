@@ -9,10 +9,12 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ticketing ./cmd/ti
     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/writeup ./cmd/writeup
 
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates git openssh-client \
+RUN apk add --no-cache ca-certificates git openssh-client su-exec \
     && adduser -D -u 1000 -h /home/app app
 WORKDIR /app
 COPY --from=build /out/ticketing /out/syncportfolio /out/writeup /usr/local/bin/
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 COPY --from=build /src/docs/templates ./docs/templates
 COPY --from=build /src/samples ./samples
 COPY --from=build /src/tickets ./tickets
@@ -23,8 +25,10 @@ ENV TICKETS_DIR=/app/tickets \
     CTF_CONTENT_DIR=/app/samples/ctf \
     HOST=0.0.0.0 \
     PORT=8080 \
-    HOME=/home/app
+    HOME=/home/app \
+    APP_UID=1000 \
+    APP_GID=1000
 
-USER app
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["ticketing"]

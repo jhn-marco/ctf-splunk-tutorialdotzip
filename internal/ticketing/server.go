@@ -51,12 +51,16 @@ func Run() error {
 	}
 
 	resolvePortfolioConfig()
+	hydrated := true
 	if err := hydrateTicketsFromPortfolio(); err != nil {
+		hydrated = false
 		log.Printf("WARNING: could not restore ticket data from portfolio: %v", err)
 	} else {
 		log.Printf("Ticket data hydrated from portfolio: %s", portfolioDir)
 	}
-	if warn := syncPortfolioLocked("sync portfolio"); warn != "" {
+	if !hydrated {
+		log.Printf("WARNING: portfolio auto-sync skipped to avoid removing data in %s", portfolioDir)
+	} else if warn := syncPortfolioLocked("sync portfolio"); warn != "" {
 		log.Printf("WARNING: portfolio auto-sync: %s", warn)
 	} else if portfolioDir != "" {
 		log.Printf("Portfolio writeups ready: %s", portfolioDir)
