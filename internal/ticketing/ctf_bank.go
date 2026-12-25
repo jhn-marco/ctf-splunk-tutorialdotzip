@@ -14,7 +14,6 @@ import (
 
 type ctfHint struct {
 	Number int
-	Cost   int
 	Text   string
 }
 
@@ -37,7 +36,6 @@ type ctfBank struct {
 type ctfProgress struct {
 	Number    string `json:"number"`
 	HintsUsed int    `json:"hintsUsed"`
-	HintSpent int    `json:"hintSpent"`
 	SolvedAt  string `json:"solvedAt,omitempty"`
 	Bonus     int    `json:"bonus,omitempty"`
 	Points    int    `json:"points,omitempty"`
@@ -45,7 +43,6 @@ type ctfProgress struct {
 
 type ctfHintView struct {
 	Number    int    `json:"number"`
-	Cost      int    `json:"cost"`
 	Text      string `json:"text,omitempty"`
 	Purchased bool   `json:"purchased"`
 }
@@ -58,7 +55,6 @@ type ctfQuestionView struct {
 	Status      string        `json:"status"`
 	Points      int           `json:"points"`
 	Bonus       int           `json:"bonus"`
-	HintSpent   int           `json:"hintSpent"`
 	HintsUsed   int           `json:"hintsUsed"`
 	Hints       []ctfHintView `json:"hints"`
 	SolvedAt    string        `json:"solvedAt,omitempty"`
@@ -172,11 +168,8 @@ func loadCTFBank(dir string) (*ctfBank, error) {
 		if err != nil || hn < 1 {
 			return nil, fmt.Errorf("bad HintNumber for question %s", n)
 		}
-		cost, err := strconv.Atoi(r["HintCost"])
-		if err != nil || cost < 0 {
-			return nil, fmt.Errorf("bad HintCost for question %s", n)
-		}
-		q.Hints = append(q.Hints, ctfHint{Number: hn, Cost: cost, Text: r["Hint"]})
+		// HintCost in the CSV is ignored: hints are free.
+		q.Hints = append(q.Hints, ctfHint{Number: hn, Text: r["Hint"]})
 	}
 	for _, n := range bank.order {
 		q := bank.byNum[n]
@@ -219,6 +212,18 @@ func resolveCTFContentDir() (string, error) {
 
 func ctfKey(n string) string { return "ctf/q" + n }
 
+// ctfKeyValid reports whether key names a CTF question that exists in the bank.
+func ctfKeyValid(key string) bool {
+	if !strings.HasPrefix(key, "ctf/") {
+		return true
+	}
+	if ctfContent == nil {
+		return false
+	}
+	_, _, ok := ctfDirOf(ctfContent, strings.TrimPrefix(key, "ctf/q"))
+	return ok
+}
+
 func ctfDirOf(bank *ctfBank, n string) (string, string, bool) {
 	if bank == nil || bank.byNum[n] == nil {
 		return "", "", false
@@ -241,7 +246,6 @@ func readCTFProgress(dir, n string) ctfProgress {
 		return p
 	}
 	p.HintsUsed = in.HintsUsed
-	p.HintSpent = in.HintSpent
 	p.SolvedAt = in.SolvedAt
 	p.Bonus = in.Bonus
 	p.Points = in.Points
@@ -260,7 +264,7 @@ func ensureCTFDir(dir string) error {
 func ctfHintsView(q *ctfQuestion, p ctfProgress, revealText bool) []ctfHintView {
 	out := make([]ctfHintView, 0, len(q.Hints))
 	for i, h := range q.Hints {
-		v := ctfHintView{Number: h.Number, Cost: h.Cost, Purchased: i < p.HintsUsed}
+		v := ctfHintView{Number: h.Number, Purchased: i < p.HintsUsed}
 		if revealText && v.Purchased {
 			v.Text = h.Text
 		}
@@ -284,7 +288,6 @@ func ctfQuestionViewOf(q *ctfQuestion, dir string, revealText bool) ctfQuestionV
 		Status:      status,
 		Points:      p.Points,
 		Bonus:       p.Bonus,
-		HintSpent:   p.HintSpent,
 		HintsUsed:   p.HintsUsed,
 		Hints:       ctfHintsView(q, p, revealText),
 		SolvedAt:    p.SolvedAt,
@@ -292,7 +295,7 @@ func ctfQuestionViewOf(q *ctfQuestion, dir string, revealText bool) ctfQuestionV
 }
 
 func ctfScore(bank *ctfBank) map[string]int {
-	earned, solved, spent := 0, 0, 0
+	earned, solved := 0, 0
 	for _, n := range bank.order {
 		dir, _, ok := ctfDirOf(bank, n)
 		if !ok {
@@ -300,17 +303,15 @@ func ctfScore(bank *ctfBank) map[string]int {
 		}
 		p := readCTFProgress(dir, n)
 		earned += p.Points
-		spent += p.HintSpent
 		if p.SolvedAt != "" {
 			solved++
 		}
 	}
 	return map[string]int{
-		"earned":    earned,
-		"max":       bank.maxScore,
-		"solved":    solved,
-		"total":     len(bank.order),
-		"hintSpent": spent,
+		"earned": earned,
+		"max":    bank.maxScore,
+		"solved": solved,
+		"total":  len(bank.order),
 	}
 }
 

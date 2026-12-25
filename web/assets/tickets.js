@@ -5,9 +5,9 @@ function updateCounts() {
 }
 function filteredTickets() {
   const q = $('search').value.trim().toLowerCase();
-  return tickets
+  return sortTicketRows(tickets
     .filter(t => activeTab === 'all' ? true : activeTab === 'open' ? (t.status || 'open') === 'open' : t.status === activeTab)
-    .filter(t => !q || [t.id, t.title, t.level, t.category].join(' ').toLowerCase().includes(q));
+    .filter(t => !q || [t.id, t.title, t.level, t.category].join(' ').toLowerCase().includes(q)));
 }
 function showEmpty() {
   $('emptyState').style.display = 'flex';
@@ -23,7 +23,7 @@ function showEmpty() {
   $('deleteBtn').style.display = 'none';
   if (mode === 'ctf') {
     $('emptyCard').innerHTML = `<h2>BOTSv3 Capture the Flag</h2>
-      <p>Select a question from the sidebar and enter the exact flag below it. A report is optional — use Add report to document your SPL query or technique for bonus points below the answer. Hints can be purchased at a point cost.</p>`;
+      <p>Select a question from the sidebar and enter the exact flag below it. A report is optional — use Add report to document your SPL query or technique for bonus points below the answer. Hints are free and revealed one at a time.</p>`;
   } else {
     $('emptyCard').innerHTML = `<h2>No assignment selected</h2>
       <p>Import an assignment brief (Part 1) to create a local ticket. The app creates a separate report template (Part 2) automatically.</p>
@@ -117,6 +117,13 @@ async function flushSave() {
   saveTimer = null;
   return saveNow();
 }
+// Wait for an in-flight save, then save pending changes. Returns true when the
+// report on disk matches the form.
+async function saveBeforeSubmit() {
+  while (saving) await new Promise(r => setTimeout(r, 25));
+  if (!saveTimer) return true;
+  return saveNow();
+}
 async function saveNow() {
   if (!currentKey || locked) return false;
   if (saving) { queuedSave = true; return false; }
@@ -171,7 +178,10 @@ async function submitTicket() {
     okText: 'Submit'
   });
   if (!ok) return;
-  await saveNow();
+  if (!(await saveBeforeSubmit())) {
+    showError('Cannot submit: the report did not save. Try again.');
+    return;
+  }
   await setStatus('closed');
 }
 

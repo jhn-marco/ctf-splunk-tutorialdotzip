@@ -44,42 +44,42 @@ func relToRepo(absPath string) (string, error) {
 
 // publicCTFQuestions exports only non-sensitive question metadata for the
 // generated write-up. Answers and hint text are deliberately excluded.
-func publicCTFQuestions() []writeup.QuestionMeta {
-	if ctfContent == nil {
+func publicCTFQuestions(bank *ctfBank) []writeup.QuestionMeta {
+	if bank == nil {
 		return nil
 	}
-	out := make([]writeup.QuestionMeta, 0, len(ctfContent.order))
-	for _, n := range ctfContent.order {
-		q := ctfContent.byNum[n]
-		costs := make([]int, 0, len(q.Hints))
-		for _, h := range q.Hints {
-			costs = append(costs, h.Cost)
-		}
+	out := make([]writeup.QuestionMeta, 0, len(bank.order))
+	for _, n := range bank.order {
+		q := bank.byNum[n]
 		out = append(out, writeup.QuestionMeta{
 			Number:      q.Number,
 			Text:        q.Question,
 			BasePoints:  q.BasePoints,
 			BonusPoints: q.BonusPoints,
-			HintCosts:   costs,
 		})
 	}
 	return out
 }
 
-func refreshWriteupFor(dir, repoRoot string) ([]string, error) {
-	old := ctfContent
-	defer func() { ctfContent = old }()
-	if ctfContent == nil {
-		if ctfDir, err := resolveCTFContentDir(); err == nil {
-			if bank, err := loadCTFBank(ctfDir); err == nil {
-				ctfContent = bank
-			}
+// writeupBank returns the CTF bank to use for the generated write-up. It never
+// writes the global ctfContent, so handlers can keep reading it safely.
+func writeupBank() *ctfBank {
+	if ctfContent != nil {
+		return ctfContent
+	}
+	if ctfDir, err := resolveCTFContentDir(); err == nil {
+		if bank, err := loadCTFBank(ctfDir); err == nil {
+			return bank
 		}
 	}
+	return nil
+}
+
+func refreshWriteupFor(dir, repoRoot string, bank *ctfBank) ([]string, error) {
 	return writeup.RefreshAll(writeup.Config{
 		TicketsDir: dir,
 		RepoRoot:   repoRoot,
-		Questions:  publicCTFQuestions(),
+		Questions:  publicCTFQuestions(bank),
 	})
 }
 
@@ -94,7 +94,7 @@ func RefreshWriteup() ([]string, error) {
 	if repo == "" {
 		return nil, fmt.Errorf("could not detect repo root")
 	}
-	return refreshWriteupFor(dir, repo)
+	return refreshWriteupFor(dir, repo, writeupBank())
 }
 
 func gitCommitTicket(ticketDir, message string) string {
@@ -112,7 +112,7 @@ func gitCommitTicket(ticketDir, message string) string {
 	paths := []string{rel}
 	writeupWarning := ""
 	if ticketsRepo == detectCodeRepoRoot() {
-		if changed, err := refreshWriteupFor(ticketsDir, ticketsRepo); err != nil {
+		if changed, err := refreshWriteupFor(ticketsDir, ticketsRepo, writeupBank()); err != nil {
 			writeupWarning = "write-up refresh failed: " + err.Error()
 		} else {
 			paths = append(paths, changed...)
@@ -129,7 +129,14 @@ func gitCommitTicket(ticketDir, message string) string {
 	diffArgs := append([]string{"-C", ticketsRepo, "diff", "--cached", "--quiet", "--"}, paths...)
 	diff := exec.Command("git", diffArgs...)
 	if err := diff.Run(); err == nil {
-		// exit 0 => no staged changes
+		// exit 0 => no staged changes in the working repo; still mirror the
+		// current state so a previously failed portfolio sync can recover.
+		if warn := syncPortfolioLocked(message); warn != "" {
+			if writeupWarning != "" {
+				return writeupWarning + "; " + warn
+			}
+			return warn
+		}
 		return writeupWarning
 	} else {
 		// exit 1 means there are staged changes; other errors are real failures.
@@ -148,20 +155,33 @@ func gitCommitTicket(ticketDir, message string) string {
 		}
 		return "git commit failed: " + msg
 	}
-	warn := gitPushAfterCommitLocked()
-	if writeupWarning != "" {
-		if warn != "" {
-			return writeupWarning + "; " + warn
-		}
-		return writeupWarning
+	var warnings []string
+	if warn := gitPushAfterCommitLocked(); warn != "" {
+		warnings = append(warnings, warn)
 	}
-	return warn
+	if warn := syncPortfolioLocked(message); warn != "" {
+		warnings = append(warnings, warn)
+	}
+	if writeupWarning != "" {
+		warnings = append(warnings, writeupWarning)
+	}
+	return strings.Join(warnings, "; ")
 }
 
 // gitPushAfterCommitLocked pushes the current branch once a ticket commit succeeded.
 // The caller must hold gitMu.
 func gitPushAfterCommitLocked() string {
-	branchCmd := exec.Command("git", "-C", ticketsRepo, "symbolic-ref", "--quiet", "--short", "HEAD")
+	return gitPushRepoLocked(ticketsRepo)
+}
+
+// gitPushRepoLocked pushes the current branch of repo. The caller must hold gitMu.
+// If the repo has no origin remote, the push is skipped silently so the app
+// works fine fully offline/local-only.
+func gitPushRepoLocked(repo string) string {
+	if !hasRemoteOrigin(repo) {
+		return ""
+	}
+	branchCmd := exec.Command("git", "-C", repo, "symbolic-ref", "--quiet", "--short", "HEAD")
 	out, err := branchCmd.Output()
 	if err != nil {
 		return "committed locally, but push failed: could not determine current branch: " + err.Error()
@@ -171,7 +191,7 @@ func gitPushAfterCommitLocked() string {
 		return "committed locally, but push failed: invalid current branch"
 	}
 
-	push := exec.Command("git", "-C", ticketsRepo, "push", "origin", branch)
+	push := exec.Command("git", "-C", repo, "push", "origin", branch)
 	push.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if out, err := push.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))
@@ -183,13 +203,31 @@ func gitPushAfterCommitLocked() string {
 	return ""
 }
 
+// hasRemoteOrigin reports whether the repo has a remote named origin, matching
+// the push target used in gitPushRepoLocked. Any error or empty output means
+// no origin is available, so the caller should skip pushing.
+func hasRemoteOrigin(repo string) bool {
+	out, err := exec.Command("git", "-C", repo, "remote").Output()
+	if err != nil {
+		return false
+	}
+	for _, name := range strings.Fields(string(out)) {
+		if name == "origin" {
+			return true
+		}
+	}
+	return false
+}
+
 func ticketCommitID(dir, key string) string {
 	if strings.HasPrefix(key, "ctf/") {
 		return "CTF " + strings.TrimPrefix(key, "ctf/q")
 	}
-	// Prefer the ID from assignment/report metadata; fall back to key.
+	// Prefer the assignment title from assignment/report metadata; fall back to ID then key.
 	if p1, _, ok := loadParts(dir); ok {
-		if m := parseMeta(p1); strings.TrimSpace(m.ID) != "" {
+		if m := parseMeta(p1); strings.TrimSpace(m.Title) != "" {
+			return sanitizeCommitID(m.Title)
+		} else if strings.TrimSpace(m.ID) != "" {
 			return sanitizeCommitID(m.ID)
 		}
 	}

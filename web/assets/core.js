@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const SHOT_RE = /!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g;
+const SHOT_RE = /!\[[^\]]*\]\((screenshots\/([0-9]{2,}\.(?:png|jpg|gif|webp)))\)/g;
 
 const BLOCK_PRESETS = [
   { type:'objective', label:'Investigation objective *', heading:'Investigation Objective' },
@@ -34,6 +34,33 @@ function loadCollapsedLevels() {
 }
 function saveCollapsedLevels() {
   try { localStorage.setItem(COLLAPSED_LEVELS_KEY, JSON.stringify([...collapsedLevels])); } catch (e) { /* fallback: keep in-memory only */ }
+}
+const LIST_SORT_KEY = 'spl-ticketing.sort.v1';
+const LIST_SORTS = [
+  { id: 'id', label: 'ID', hint: 'ID (A–Z)' },
+  { id: 'title', label: 'Title', hint: 'title (A–Z)' },
+  { id: 'recent', label: 'New', hint: 'newest first' }
+];
+let listSort = loadListSort();
+function loadListSort() {
+  try {
+    const raw = localStorage.getItem(LIST_SORT_KEY);
+    return LIST_SORTS.some(s => s.id === raw) ? raw : 'id';
+  } catch (e) {
+    return 'id';
+  }
+}
+function setListSort(id) {
+  listSort = id;
+  try { localStorage.setItem(LIST_SORT_KEY, id); } catch (e) { /* fallback: keep in-memory only */ }
+}
+function sortTicketRows(rows) {
+  const cmp = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+  const list = rows.slice();
+  if (listSort === 'title') list.sort((a, b) => cmp(a.title, b.title) || cmp(a.id, b.id));
+  else if (listSort === 'recent') list.sort((a, b) => cmp(b.updated, a.updated) || cmp(a.id, b.id));
+  else list.sort((a, b) => cmp(a.id, b.id));
+  return list;
 }
 function setLevelCollapsed(level, collapsed) {
   if (collapsed) collapsedLevels.add(level); else collapsedLevels.delete(level);

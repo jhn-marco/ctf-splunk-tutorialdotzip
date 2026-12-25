@@ -35,6 +35,7 @@ function renderList() {
     if (!byLevel.has(level)) { const g = { level, items: [] }; byLevel.set(level, g); groups.push(g); }
     byLevel.get(level).items.push(t);
   });
+  groups.sort((a, b) => String(a.level).localeCompare(String(b.level), undefined, { numeric: true, sensitivity: 'base' }));
   let html = '';
   groups.forEach(g => {
     const collapsed = collapsedLevels.has(g.level);
@@ -50,9 +51,9 @@ function renderList() {
       const meta = [t.status === 'closed' ? `Closed${t.submitted ? ` · ${fmtDate(t.submitted)}` : ''}` : t.category].filter(Boolean).join(' · ');
       html += `
         <button type="button" class="nav-item ${t.key === currentKey ? 'selected' : ''}" data-key="${esc(t.key)}" title="${esc((t.id || 'Assignment') + ' — ' + (t.title || 'Untitled assignment'))}">
-          <span class="nav-status ${esc(t.status || 'open')}" aria-hidden="true"></span>
           <div class="nav-main">
             <span class="nav-id">${esc(t.id || 'Assignment')}</span>
+            <span class="nav-rail">${esc(t.id || 'Assignment')}</span>
             <span class="nav-title" title="${esc(t.title || 'Untitled assignment')}">${esc(t.title || 'Untitled assignment')}</span>
             <span class="nav-meta">${esc(meta || statusLabel(t.status))}</span>
           </div>
@@ -119,6 +120,22 @@ $('file').addEventListener('change', async (e) => {
   }
 });
 
+function syncSortBtn() {
+  const s = LIST_SORTS.find(x => x.id === listSort) || LIST_SORTS[0];
+  const btn = $('sortBtn');
+  const label = `Sort: ${s.hint}. Click to change.`;
+  btn.textContent = s.label;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+}
+$('sortBtn').addEventListener('click', () => {
+  const i = LIST_SORTS.findIndex(s => s.id === listSort);
+  setListSort(LIST_SORTS[(i + 1) % LIST_SORTS.length].id);
+  syncSortBtn();
+  renderList();
+});
+syncSortBtn();
+
 $('search').addEventListener('input', renderList);
 document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
 document.querySelectorAll('[data-ctf-tab]').forEach(btn => btn.addEventListener('click', () => setCTFTab(btn.dataset.ctfTab)));
@@ -131,11 +148,19 @@ $('deleteBtn').addEventListener('click', deleteTicket);
 $('writeupsBtn').addEventListener('click', () => openWriteups());
 $('writeupsCloseBtn').addEventListener('click', closeWriteups);
 $('writeupsModal').addEventListener('click', (e) => { if (e.target === $('writeupsModal')) closeWriteups(); });
+$('imageLightbox').addEventListener('click', (e) => {
+  if (e.target === $('imageLightbox') || e.target === $('imageLightboxClose')) closeImageLightbox();
+});
 document.querySelectorAll('[data-writeup-tab]').forEach(btn => btn.addEventListener('click', () => switchWriteup(btn.dataset.writeupTab)));
 $('writeupCopyBtn').addEventListener('click', copyCurrentWriteup);
 $('writeupDownloadBtn').addEventListener('click', downloadCurrentWriteup);
 $('writeupBody').addEventListener('click', handleWriteupContentClick);
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('imageLightbox').classList.contains('show')) {
+    e.preventDefault();
+    closeImageLightbox();
+    return;
+  }
   if (e.key === 'Escape' && $('writeupsModal').classList.contains('show')) {
     e.preventDefault();
     closeWriteups();

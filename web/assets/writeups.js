@@ -41,11 +41,56 @@ async function openWriteups(kind) {
 }
 
 function closeWriteups() {
+  closeImageLightbox();
   writeupsLoadSeq++;
   const modal = $('writeupsModal');
   if (!modal) return;
   modal.classList.remove('show');
   modal.setAttribute('aria-hidden', 'true');
+}
+
+let imageLightboxTrigger = null;
+
+function decorateWriteupImages(root) {
+  root.querySelectorAll('.doc img').forEach(img => {
+    if (img.closest('.shot-open') || img.closest('a')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'shot-open';
+    btn.title = 'Open screenshot';
+    btn.setAttribute('aria-label', `Open screenshot${img.alt ? ': ' + img.alt : ''}`);
+    btn.dataset.zoomSrc = img.getAttribute('src') || '';
+    btn.dataset.zoomAlt = img.alt || '';
+    img.replaceWith(btn);
+    btn.appendChild(img);
+  });
+}
+
+function openImageLightbox(src, alt, trigger) {
+  if (!src) return;
+  imageLightboxTrigger = trigger || null;
+  const box = $('imageLightbox');
+  const img = $('imageLightboxImg');
+  const label = alt || String(src).split('/').pop() || 'Screenshot';
+  img.src = src;
+  img.alt = alt || '';
+  $('imageLightboxCaption').textContent = label;
+  $('imageLightboxCaption').title = label;
+  $('imageLightboxOpen').href = src;
+  $('imageLightboxOpen').setAttribute('aria-label', `Open ${label} in a new tab`);
+  box.classList.add('show');
+  box.setAttribute('aria-hidden', 'false');
+  $('imageLightboxClose').focus();
+}
+
+function closeImageLightbox() {
+  const box = $('imageLightbox');
+  if (!box || !box.classList.contains('show')) return;
+  box.classList.remove('show');
+  box.setAttribute('aria-hidden', 'true');
+  $('imageLightboxImg').src = '';
+  if (imageLightboxTrigger && document.contains(imageLightboxTrigger)) imageLightboxTrigger.focus();
+  imageLightboxTrigger = null;
 }
 
 function renderWriteupTabs() {
@@ -71,7 +116,8 @@ function renderWriteup() {
     body.innerHTML = `<div class="writeup-empty"><strong>${esc(writeupTitle(currentWriteupKind))} has not been generated yet</strong>It appears in <code>${file}</code> after a ticket action or when you run <code>go run ./cmd/writeup</code>.</div>`;
     return;
   }
-  body.innerHTML = `<article class="doc">${md(prepareWriteupMarkdown(doc.content || ''))}</article>`;
+  body.innerHTML = `<article class="doc doc-${esc(currentWriteupKind)}">${md(prepareWriteupMarkdown(doc.content || ''))}</article>`;
+  decorateWriteupImages(body);
   body.scrollTop = 0;
 }
 
@@ -113,6 +159,12 @@ async function openWriteupTicket(key) {
 }
 
 async function handleWriteupContentClick(e) {
+  const shot = e.target.closest('.shot-open');
+  if (shot && e.currentTarget.contains(shot)) {
+    e.preventDefault();
+    openImageLightbox(shot.dataset.zoomSrc, shot.dataset.zoomAlt, shot);
+    return;
+  }
   const a = e.target.closest('a');
   if (!a) return;
   const href = a.getAttribute('href') || '';

@@ -38,6 +38,20 @@ func TestReportSectionsIgnoreFencedHeadings(t *testing.T) {
 	}
 }
 
+func TestQueryExplanationTextKeepsAllSections(t *testing.T) {
+	body := "# PART 2: INVESTIGATION REPORT\n\n## SPL Queries & Evidence\n\n" +
+		"--- Query 1 ---\n```spl\nindex=a | head 1\n```\n\n### Query Explanation\nfirst note\n\n### Evidence\n![screenshot 01.png](screenshots/01.png)\n\n" +
+		"--- Query 2 ---\n```spl\nindex=a | stats count\n```\n\n### Query Explanation\nsecond note\n\n" +
+		"--- Query 3 ---\n```spl\nindex=a | stats count by host\n```\n\n### Query Explanation\nthird note\n\n" +
+		"**End of Investigation Report**\n"
+	got := queryExplanationText(parseReportSections(body))
+	for _, want := range []string{"**Query 1**", "first note", "**Query 2**", "second note", "**Query 3**", "third note"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("query explanation missing %q in %q", want, got)
+		}
+	}
+}
+
 func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
 	root := t.TempDir()
 	tickets := filepath.Join(root, "tickets")
@@ -154,7 +168,7 @@ Review the 690 events.
 	writeFile(t, filepath.Join(a03, ".status"), `{"status":"draft"}`)
 
 	q200Dir := filepath.Join(tickets, "ctf", "q200")
-	writeFile(t, filepath.Join(q200Dir, ".ctf"), `{"number":"200","hintsUsed":1,"hintSpent":10,"solvedAt":"2026-12-23","bonus":5,"points":95}`)
+	writeFile(t, filepath.Join(q200Dir, ".ctf"), `{"number":"200","hintsUsed":1,"solvedAt":"2026-12-23","bonus":5,"points":105}`)
 	writeFile(t, filepath.Join(q200Dir, "report.md"), "# PART 2: INVESTIGATION REPORT\n")
 	writeFile(t, filepath.Join(q200Dir, "query.spl"), "index=demo | head\n")
 	writeFile(t, filepath.Join(q200Dir, "screenshots", "01.png"), "png")
@@ -163,8 +177,8 @@ Review the 690 events.
 		TicketsDir: tickets,
 		RepoRoot:   root,
 		Questions: []QuestionMeta{
-			{Number: "200", Text: "List the users that accessed AWS? Answer guidance: comma separated.", BasePoints: 100, BonusPoints: 5, HintCosts: []int{10, 25}},
-			{Number: "201", Text: "Which S3 bucket held the leaked data?", BasePoints: 100, BonusPoints: 5, HintCosts: []int{10, 25}},
+			{Number: "200", Text: "List the users that accessed AWS? Answer guidance: comma separated.", BasePoints: 100, BonusPoints: 5},
+			{Number: "201", Text: "Which S3 bucket held the leaked data?", BasePoints: 100, BonusPoints: 5},
 		},
 	}
 
@@ -224,8 +238,8 @@ Review the 690 events.
 	}
 	for _, want := range []string{
 		"Curated CTF methodology.", "Curated CTF reflection.", ctfMarkerStart, ctfMarkerEnd,
-		"## Scoreboard", "| Solved points (net) | 95 |", "| Hint spend | 10 |", "| Available to spend | 85 |", "| Solved | 1 |",
-		"### Solved questions", "### Investigation notes", "### Hint investment", "| Q200 | 1 | 10 | solved |",
+		"## Scoreboard", "| Solved points | 105 |", "| Solved | 1 |",
+		"### Solved questions", "### Investigation notes", "### Hints revealed", "| Q200 | 1 | solved |",
 		"AWS / CloudTrail / S3 / IAM",
 		"../tickets/ctf/q200/report.md", "../tickets/ctf/q200/query.spl", "../tickets/ctf/q200/screenshots/01.png",
 	} {

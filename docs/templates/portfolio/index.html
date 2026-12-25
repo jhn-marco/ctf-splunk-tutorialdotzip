@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Splunk Investigation Portfolio</title>
+<style>
+:root{
+  /* Workspace (matches SPL Ticketing theme) */
+  --bg:#F4F5F7;
+  --surface:#FFFFFF;
+  --surface-alt:#FAFAFA;
+  --surface-muted:#F7F8FA;
+  --border:#D9DEE3;
+  --border-light:#E4E7EB;
+  --border-strong:#C8D1DA;
+  --text:#1F2A33;
+  --text-secondary:#4B5A66;
+  --text-muted:#677685;
+  --text-faint:#8A97A3;
+  /* Nav (Splunk-inspired dark chrome) */
+  --nav-bg:#1F262D;
+  --nav-bg-2:#262E37;
+  --nav-bg-3:#2C353F;
+  --nav-border:#3A444F;
+  --nav-text:#E7EAED;
+  --nav-muted:#9AA6B2;
+  --nav-faint:#7E8B97;
+  /* Accents */
+  --orange:#EE6C2F;
+  --orange-soft:rgba(238,108,47,.14);
+  --blue:#3D7EAE;
+  --blue-hover:#336C96;
+  --blue-soft:#EDF4F9;
+  --blue-border:#C9DAE8;
+  --success:#5E8F3A;
+  --success-soft:#F2F7EE;
+  --focus:rgba(61,126,174,.22);
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --radius:3px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font:13px/1.5 var(--font);
+  color:var(--text);background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit;margin:0}
+button{cursor:pointer}
+code,pre,.mono{font-family:var(--mono)}
+a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+a:hover{color:var(--blue-hover)}
+.btn{
+  display:inline-flex;align-items:center;gap:6px;
+  height:28px;padding:0 10px;
+  border:1px solid var(--border);border-radius:var(--radius);
+  background:var(--surface);color:var(--text);
+  font-size:11px;font-weight:500;white-space:nowrap;text-decoration:none;
+}
+.btn:hover{background:#F3F5F7;border-color:var(--border-strong);color:var(--text)}
+.btn:focus-visible,input:focus-visible,.seg-btn:focus-visible,.toc-link:focus-visible{
+  outline:2px solid var(--focus);outline-offset:1px;border-color:#8FB2CF;
+}
+.btn-primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn-primary:hover{background:var(--blue-hover);border-color:var(--blue-hover);color:#fff}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--text-muted)}
+.btn-ghost:hover{background:#F3F5F7;color:var(--text);border-color:transparent}
+.input{
+  height:30px;width:100%;min-width:0;padding:0 10px;
+  border:1px solid var(--border);border-radius:var(--radius);
+  background:var(--surface);color:var(--text);font-size:12px;
+}
+.input::placeholder{color:var(--text-faint)}
+
+/* Layout */
+.app{display:grid;grid-template-columns:272px minmax(0,1fr);height:100vh}
+
+/* Sidebar */
+.sidebar{
+  background:var(--bg);color:var(--text);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;min-width:0;min-height:0;
+}
+.sidebar-header{
+  padding:14px 14px 12px;border-bottom:1px solid var(--border);
+  flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+}
+.brand-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-mark{
+  width:28px;height:28px;border-radius:3px;
+  background:#2E3741;border:1px solid #46525E;
+  display:flex;align-items:center;justify-content:center;
+  color:#F3F5F7;font-size:10px;font-weight:700;letter-spacing:.04em;flex-shrink:0;
+  position:relative;
+}
+.brand-mark::after{content:"";position:absolute;left:-1px;top:5px;bottom:5px;width:3px;background:var(--orange);border-radius:2px}
+.brand-name{font-size:14px;font-weight:600;line-height:1.2;color:var(--text)}
+.brand-sub{font-size:10px;color:var(--text-muted);margin-top:2px;letter-spacing:.02em;text-transform:uppercase}
+.seg{display:flex;gap:0;border:1px solid var(--border);border-radius:3px;overflow:hidden;background:var(--surface)}
+.seg-btn{
+  flex:1;height:28px;padding:0 8px;
+  border:0;border-right:1px solid var(--border);background:transparent;
+  color:var(--text-muted);font-size:11px;font-weight:500;white-space:nowrap;
+}
+.seg-btn:last-child{border-right:0}
+.seg-btn:hover{color:var(--text);background:var(--surface-muted)}
+.seg-btn.active{background:var(--surface-alt);color:var(--text);box-shadow:inset 0 -2px 0 var(--orange)}
+.sidebar-links{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.sidebar-links .btn{height:26px;font-size:11px}
+.filter-wrap{margin-bottom:10px}
+.group-toggle{
+  width:100%;display:flex;align-items:center;gap:6px;
+  padding:8px 8px;border:0;border-radius:2px;background:transparent;
+  font-size:10px;font-weight:700;color:var(--text-secondary);
+  text-transform:uppercase;letter-spacing:.06em;text-align:left;
+}
+.list{flex:1;min-height:0;overflow:auto;padding:0 8px 12px}
+.toc-item{margin:1px 0}
+.toc-link{
+  width:100%;display:block;padding:6px 10px;
+  border:0;border-left:2px solid transparent;border-radius:2px;
+  background:transparent;text-align:left;color:inherit;text-decoration:none;
+}
+.toc-link:hover{background:var(--surface-muted);color:var(--text)}
+.toc-link.active{background:var(--blue-soft);border-left-color:var(--orange)}
+.toc-link .toc-title{display:block;font-size:12px;line-height:1.4;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toc-link.lvl-3{padding-left:20px}
+.toc-link.lvl-3 .toc-title{font-size:11px;color:var(--text-secondary)}
+.toc-link .toc-kind{display:block;font-size:10px;font-family:var(--mono);color:var(--text-muted);margin-bottom:1px;letter-spacing:.02em}
+
+/* Main */
+.main{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.topbar{
+  min-height:44px;padding:6px 20px;
+  background:var(--surface);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.topbar-left{min-width:0;padding-top:0;flex:1 1 280px}
+.breadcrumb{
+  font-size:10px;line-height:1.3;color:var(--text-muted);margin-bottom:1px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.breadcrumb strong{color:var(--text-secondary);font-weight:500}
+.title-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.page-title{
+  margin:0;font-size:15px;line-height:1.25;font-weight:600;
+  letter-spacing:-.01em;color:var(--text);
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.status-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  height:22px;padding:0 8px;border-radius:2px;
+  border:1px solid var(--border);background:var(--surface-muted);
+  font-size:11px;font-weight:600;color:var(--text-secondary);
+}
+.status-pill::before{content:"";width:7px;height:7px;border-radius:50%;background:#94A3B8}
+.status-pill.closed{background:var(--success-soft);color:#5C7F3F;border-color:#DCE7D5}
+.status-pill.closed::before{background:#7DA35E}
+.topbar-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.topbar-right .btn{height:26px;padding:0 9px;font-size:11px}
+.content{flex:1;min-height:0;overflow:auto;padding:20px}
+
+/* Empty / loading state */
+.empty-state{height:100%;min-height:320px;display:flex;align-items:center;justify-content:center}
+.empty-card{
+  max-width:560px;width:100%;padding:28px;
+  background:var(--surface);border:1px solid var(--border);border-radius:3px;
+}
+.empty-card h2{margin:0 0 8px;font-size:18px;font-weight:600;letter-spacing:-.01em;color:var(--text)}
+.empty-card p{margin:0;color:var(--text-muted);font-size:13px;line-height:1.7}
+.empty-steps{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+.empty-step{display:flex;gap:10px;font-size:13px;color:var(--text-secondary);line-height:1.6}
+.step-num{
+  width:20px;height:20px;border-radius:2px;
+  background:#F5F6F7;color:var(--text-secondary);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:600;flex-shrink:0;margin-top:1px;
+}
+
+/* Write-up panel & document styling (same as .panel + .doc in the workspace) */
+.panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:3px;
+  min-width:0;max-width:1400px;
+}
+.panel-header{
+  padding:12px 16px;border-bottom:1px solid var(--border);
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  background:var(--surface-alt);
+}
+.panel-title{
+  margin:0;font-size:12px;font-weight:700;color:var(--text);
+  text-transform:uppercase;letter-spacing:.04em;
+}
+.panel-sub{margin:4px 0 0;font-size:11px;color:var(--text-muted);line-height:1.5}
+.panel-body{padding:16px}
+.doc{font-size:13px;line-height:1.7;color:var(--text-secondary)}
+.doc > *:first-child{margin-top:0}
+.doc > *:last-child{margin-bottom:0}
+.doc h1,.doc h2,.doc h3,.doc h4{color:var(--text);font-weight:600;line-height:1.35}
+.doc h1{font-size:17px;margin:0 0 10px}
+.doc h2{font-size:13px;margin:20px 0 8px;padding-top:16px;border-top:1px solid var(--border-light)}
+.doc h3{font-size:13px;margin:16px 0 8px}
+.doc h4{font-size:12px;margin:14px 0 6px}
+.doc h2,.doc h3,.doc h4{scroll-margin-top:20px}
+.doc p{margin:0 0 10px}
+.doc ul,.doc ol{margin:0 0 10px;padding-left:20px}
+.doc li{margin:3px 0}
+.doc table{width:100%;border-collapse:collapse;margin:12px 0;font-size:12px}
+.doc th,.doc td{padding:7px 10px;border:1px solid var(--border);text-align:left;vertical-align:top}
+.doc th{background:#F6F7F9;color:var(--text-secondary);font-weight:600;font-size:11px}
+.doc pre,.doc code{font-family:var(--mono)}
+.doc pre{
+  margin:12px 0;padding:12px;
+  background:#F7F8FA;border:1px solid var(--border-light);border-left:3px solid #C9D3DC;border-radius:2px;
+  overflow:auto;font-size:12px;line-height:1.7;color:var(--text);
+}
+.doc code{font-size:11px;padding:1px 4px;background:#F3F5F7;border:1px solid #E7EAEE;border-radius:2px;color:var(--text)}
+.doc pre code{padding:0;background:transparent;border:0}
+.doc hr{border:0;border-top:1px solid var(--border-light);margin:16px 0}
+.doc a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+.doc a:hover{color:var(--blue-hover)}
+.doc img{display:block;max-width:100%;height:auto;margin:8px 0;border:1px solid var(--border);border-radius:2px;background:var(--surface-muted)}
+
+/* Modals, report viewer, and screenshot lightbox (same as the workspace) */
+.modal{
+  position:fixed;inset:0;background:rgba(31,38,45,.35);
+  display:none;align-items:center;justify-content:center;padding:20px;z-index:50;
+}
+.modal.show{display:flex}
+.writeup-modal{padding:24px}
+.writeup-card{
+  width:min(1000px,100%);height:min(88vh,920px);
+  background:var(--surface);border:1px solid var(--border);border-radius:3px;
+  box-shadow:0 18px 44px rgba(0,0,0,.22);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.writeup-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+  padding:16px 18px 12px;border-bottom:1px solid var(--border);background:var(--surface-alt);
+}
+.writeup-head h3{margin:0;font-size:16px;font-weight:600;color:var(--text)}
+.writeup-sub{margin:3px 0 0;font-size:11px;color:var(--text-muted);min-height:16px;font-family:var(--mono)}
+.writeup-actions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.writeup-close{width:28px;padding:0;justify-content:center;font-size:18px;line-height:1}
+.writeup-body{flex:1;min-height:0;overflow:auto;padding:20px 24px 28px}
+.writeup-body .doc{max-width:880px;margin:0 auto}
+.writeup-body .doc th,.writeup-body .doc td{overflow-wrap:anywhere}
+.writeup-body .doc img{max-height:520px;object-fit:contain;object-position:left top}
+.writeup-body .doc table img{max-height:150px;width:auto;max-width:100%;margin:0;object-fit:contain;object-position:left top}
+.writeup-body .doc td{padding:8px 10px}
+.shot-open{display:inline-block;vertical-align:top;max-width:100%;margin:0;padding:0;border:0;background:none;cursor:zoom-in;text-align:left}
+.shot-open:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.shot-open:hover img{border-color:var(--blue);box-shadow:0 2px 8px rgba(31,42,51,.14)}
+.image-lightbox{
+  position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;padding:24px;
+  background:rgba(18,24,30,.82);backdrop-filter:blur(2px);
+}
+.image-lightbox.show{display:flex}
+.image-lightbox-card{
+  position:relative;max-width:min(1200px,96vw);max-height:92vh;display:flex;flex-direction:column;
+  background:var(--surface);border:1px solid #39444E;border-radius:3px;box-shadow:0 18px 44px rgba(0,0,0,.4);
+  overflow:hidden;
+}
+.image-lightbox-card img{
+  display:block;max-width:100%;max-height:calc(92vh - 48px);width:auto;height:auto;object-fit:contain;
+  background:#F4F5F7;
+}
+.image-lightbox-close{
+  position:absolute;top:8px;right:8px;z-index:1;width:30px;height:30px;border:1px solid rgba(255,255,255,.45);
+  border-radius:2px;background:rgba(31,42,51,.72);color:#fff;font-size:19px;line-height:1;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
+.image-lightbox-close:hover{background:rgba(31,42,51,.95)}
+.image-lightbox-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:8px 12px;border-top:1px solid var(--border);background:var(--surface-alt);
+}
+.image-lightbox-caption{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:11px;color:var(--text-muted);font-family:var(--mono);
+}
+.image-lightbox-open{
+  flex-shrink:0;font-size:11px;font-weight:600;color:var(--blue);text-decoration:underline;text-underline-offset:2px;
+}
+.image-lightbox-open:hover{color:var(--blue-hover)}
+
+@media(max-width:820px){
+  .app{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .topbar{padding:8px 14px}
+  .content{padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand-row">
+        <div class="brand">
+          <div class="brand-mark">SPL</div>
+          <div class="brand-text">
+            <div class="brand-name">Investigation Portfolio</div>
+            <div class="brand-sub">Reports &amp; evidence</div>
+          </div>
+        </div>
+      </div>
+      <div class="seg" aria-label="Tracks">
+        <button type="button" class="seg-btn active" data-track="tutorial">Splunk Tutorial</button>
+        <button type="button" class="seg-btn" data-track="botsv3">BOTSv3 CTF</button>
+      </div>
+      <div class="sidebar-links">
+        <a class="btn btn-ghost" id="rawLink" href="splunktutorial/tutorial-write-up.md" target="_blank" rel="noopener">Raw Markdown</a>
+        <a class="btn btn-ghost" id="folderLink" href="#" target="_blank" rel="noopener">Assignments</a>
+        <a class="btn btn-ghost" href="splunktutorial/tutorialdata.zip">Tutorial dataset</a>
+        <a class="btn btn-ghost" href="README.md" target="_blank" rel="noopener">README</a>
+      </div>
+      <div class="filter-wrap">
+        <input class="input" id="filter" type="search" placeholder="Filter sections..." aria-label="Filter sections">
+      </div>
+      <div class="group-toggle">Contents</div>
+    </div>
+    <div class="list" id="toc" aria-label="Table of contents"></div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="breadcrumb" id="breadcrumb">Portfolio / <strong>Splunk Tutorial</strong></div>
+        <div class="title-row">
+          <h1 class="page-title" id="pageTitle">Tutorial write-up</h1>
+          <span class="status-pill closed">Public</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <a class="btn btn-ghost" id="topRawLink" href="splunktutorial/tutorial-write-up.md" target="_blank" rel="noopener">Raw Markdown</a>
+        <a class="btn btn-primary" id="topFolderLink" href="#" target="_blank" rel="noopener">Assignments</a>
+      </div>
+    </div>
+    <div class="content">
+      <div class="empty-state" id="status">
+        <div class="empty-card">
+          <h2>Loading write-up...</h2>
+          <p>Fetching the generated Markdown document for this track.</p>
+        </div>
+      </div>
+      <section class="panel" id="panel" style="display:none">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="panelTitle">Assignment write-up</h2>
+            <p class="panel-sub" id="panelSub">Generated from investigation tickets, reports, and evidence.</p>
+          </div>
+        </div>
+        <div class="panel-body">
+          <article class="doc" id="content"></article>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="modal writeup-modal" id="docModal" aria-hidden="true">
+  <div class="writeup-card" role="dialog" aria-modal="true" aria-labelledby="docModalTitle">
+    <div class="writeup-head">
+      <div>
+        <h3 id="docModalTitle"></h3>
+        <p class="writeup-sub" id="docModalSub"></p>
+      </div>
+      <div class="writeup-actions">
+        <a class="btn btn-ghost btn-sm" id="docModalRaw" href="#" target="_blank" rel="noopener">Open raw</a>
+        <a class="btn btn-ghost btn-sm" id="docModalGitHub" href="#" target="_blank" rel="noopener">On GitHub</a>
+        <button type="button" class="btn btn-ghost btn-sm writeup-close" id="docModalClose" aria-label="Close report" title="Close">×</button>
+      </div>
+    </div>
+    <div class="writeup-body"><article class="doc" id="docModalBody"></article></div>
+  </div>
+</div>
+<div class="image-lightbox" id="imageLightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="imageLightboxCaption">
+  <div class="image-lightbox-card">
+    <button type="button" class="image-lightbox-close" id="imageLightboxClose" aria-label="Close screenshot preview" title="Close">×</button>
+    <img id="imageLightboxImg" src="" alt="">
+    <div class="image-lightbox-foot">
+      <span class="image-lightbox-caption" id="imageLightboxCaption"></span>
+      <a class="image-lightbox-open" id="imageLightboxOpen" href="#" target="_blank" rel="noopener">Open in new tab</a>
+    </div>
+  </div>
+</div>
+<script id="embedded-writeups" type="application/json">__PORTFOLIO_WRITEUPS__</script>
+<script>
+const repoTree = 'https://github.com/jhn-marco/splunk-investigation-writeups/tree/main/';
+const repoBlob = 'https://github.com/jhn-marco/splunk-investigation-writeups/blob/main/';
+const tracks = {
+  tutorial: {
+    file:'splunktutorial/tutorial-write-up.md', base:'splunktutorial',
+    folder:'splunktutorial/assignments/', folderLabel:'Assignments',
+    crumb:'Splunk Tutorial', title:'Tutorial write-up', panel:'Assignment write-up',
+    sub:'Generated from the Buttercup Games assignments, reports, SPL queries, and screenshot evidence.'
+  },
+  botsv3: {
+    file:'splunkbotsv3/botsv3-write-up.md', base:'splunkbotsv3',
+    folder:'splunkbotsv3/ctf/', folderLabel:'CTF evidence',
+    crumb:'BOTSv3 CTF', title:'BOTSv3 write-up', panel:'Capture the Flag write-up',
+    sub:'Generated from CTF progress, solved-question notes, and evidence.'
+  }
+};
+let current = 'tutorial';
+let embedded = {};
+let embeddedDocs = {};
+try {
+  embedded = JSON.parse(document.getElementById('embedded-writeups').textContent) || {};
+  embeddedDocs = embedded.docs || {};
+} catch (e) {}
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+function safeUrl(u){
+  const s = String(u || '').trim();
+  return /^(?:javascript|data|vbscript):/i.test(s) ? '#' : s;
+}
+function resolveLink(u, base){
+  const s = String(u || '').trim();
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(s)) return s;
+  const trailing = s.endsWith('/') ? '/' : '';
+  const parts = (base + '/' + s.replace(/^\.\//,'')).split('/');
+  const out = [];
+  for (const p of parts) {
+    if (p === '.' || p === '') continue;
+    if (p === '..') out.pop(); else out.push(p);
+  }
+  return out.join('/') + trailing;
+}
+function linkAttrs(u, base){
+  const resolved = resolveLink(safeUrl(u), base);
+  const clean = resolved.split('#')[0];
+  if (/\.md$/i.test(clean) && Object.prototype.hasOwnProperty.call(embeddedDocs, clean)) {
+    return `href="${esc(resolved)}" data-doc="${esc(clean)}"`;
+  }
+  return `href="${esc(resolved)}" target="_blank" rel="noopener"`;
+}
+function escInline(s, base){
+  return esc(s)
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g,'<em>$1</em>')
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(_,alt,src)=>{
+      const resolved = resolveLink(safeUrl(src), base);
+      return `<button type="button" class="shot-open" data-img="${esc(resolved)}" data-caption="${esc(alt || resolved)}"><img src="${esc(resolved)}" alt="${esc(alt)}" loading="lazy"></button>`;
+    })
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(_,text,href)=>`<a ${linkAttrs(href, base)}>${text}</a>`);
+}
+function md(src, base){
+  const lines = String(src || '').replace(/\r\n/g,'\n').split('\n');
+  let html = '', i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const fenceMatch = line.match(/^(`{3,})/);
+    if (fenceMatch) {
+      const fence = fenceMatch[1];
+      const closeRe = new RegExp('^`{' + fence.length + ',}\\s*$');
+      const code = [];
+      i++;
+      while (i < lines.length && !closeRe.test(lines[i])) { code.push(lines[i]); i++; }
+      if (i < lines.length) i++;
+      html += '<pre><code>' + esc(code.join('\n')) + '</code></pre>';
+      continue;
+    }
+    if (/^\|/.test(line)) {
+      const rows = [];
+      while (i < lines.length && /^\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+      const body = rows.filter(r => !/^\|[\s\-:|]+\|?$/.test(r));
+      html += '<table>' + body.map((row, idx) => {
+        const cells = row.replace(/^\||\|\s*$/g,'').split('|').map(c => escInline(c.trim(), base));
+        const tag = idx === 0 ? 'th' : 'td';
+        return '<tr>' + cells.map(c => `<${tag}>${c}</${tag}>`).join('') + '</tr>';
+      }).join('') + '</table>';
+      continue;
+    }
+    const heading = line.match(/^(#{1,5})\s+(.*)/);
+    if (heading) {
+      const level = Math.min(6, heading[1].length + 1);
+      html += `<h${level}>${escInline(heading[2].trim(), base)}</h${level}>`;
+      i++; continue;
+    }
+    if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+      const ordered = /^\s*\d+\.\s+/.test(line);
+      html += ordered ? '<ol>' : '<ul>';
+      while (i < lines.length && (ordered ? /^\s*\d+\.\s+/.test(lines[i]) : /^\s*[-*]\s+/.test(lines[i]))) {
+        html += '<li>' + escInline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/,''), base) + '</li>';
+        i++;
+      }
+      html += ordered ? '</ol>' : '</ul>';
+      continue;
+    }
+    if (/^-{3,}$/.test(line.trim())) { html += '<hr>'; i++; continue; }
+    if (!line.trim()) { i++; continue; }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !lines[i].startsWith('```') && !/^\|/.test(lines[i]) && !/^(#{1,5})\s+/.test(lines[i]) && !/^\s*([-*]|\d+\.)\s+/.test(lines[i]) && !/^-{3,}$/.test(lines[i].trim())) {
+      para.push(lines[i].trim()); i++;
+    }
+    html += '<p>' + escInline(para.join(' '), base) + '</p>';
+  }
+  return html || '<p>Empty write-up.</p>';
+}
+function emptyCard(title, body){
+  return `<div class="empty-state"><div class="empty-card"><h2>${esc(title)}</h2><p>${esc(body)}</p></div></div>`;
+}
+function buildToc(){
+  const toc = document.getElementById('toc');
+  toc.innerHTML = '';
+  const headings = document.querySelectorAll('#content h2, #content h3');
+  headings.forEach((h, idx) => {
+    h.id = 'sec-' + idx;
+    const div = document.createElement('div');
+    div.className = 'toc-item';
+    const a = document.createElement('a');
+    a.className = 'toc-link lvl-' + h.tagName.slice(1);
+    a.href = '#' + h.id;
+    const kind = document.createElement('span');
+    kind.className = 'toc-kind';
+    kind.textContent = h.tagName === 'H3' ? 'SECTION' : 'CHAPTER';
+    const title = document.createElement('span');
+    title.className = 'toc-title';
+    title.textContent = h.textContent;
+    a.appendChild(kind);
+    a.appendChild(title);
+    a.addEventListener('click', () => {
+      h.scrollIntoView({ behavior:'smooth', block:'start' });
+      toc.querySelectorAll('.toc-link').forEach(x => x.classList.remove('active'));
+      a.classList.add('active');
+    });
+    div.appendChild(a);
+    toc.appendChild(div);
+  });
+  applyFilter();
+}
+function applyFilter(){
+  const q = document.getElementById('filter').value.trim().toLowerCase();
+  document.querySelectorAll('#toc .toc-item').forEach(li => {
+    li.style.display = !q || li.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+async function loadTrack(track){
+  current = track;
+  const cfg = tracks[track];
+  document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.track === track));
+  document.getElementById('rawLink').href = cfg.file;
+  document.getElementById('topRawLink').href = cfg.file;
+  for (const id of ['folderLink','topFolderLink']) {
+    document.getElementById(id).href = repoTree + cfg.folder;
+    document.getElementById(id).textContent = cfg.folderLabel;
+  }
+  document.getElementById('breadcrumb').innerHTML = 'Portfolio / <strong>' + esc(cfg.crumb) + '</strong>';
+  document.getElementById('pageTitle').textContent = cfg.title;
+  document.getElementById('panelTitle').textContent = cfg.panel;
+  document.getElementById('panelSub').textContent = cfg.sub;
+  document.getElementById('panel').style.display = 'none';
+  document.getElementById('status').style.display = '';
+  document.getElementById('status').innerHTML = emptyCard('Loading write-up...', 'Fetching ' + cfg.file + '.');
+  document.getElementById('content').innerHTML = '';
+  document.getElementById('toc').innerHTML = '';
+  try {
+    let text = embedded[track];
+    if (!text) {
+      const res = await fetch(cfg.file);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      text = await res.text();
+    }
+    document.getElementById('content').innerHTML = md(text, cfg.base);
+    document.getElementById('status').style.display = 'none';
+    document.getElementById('panel').style.display = '';
+    buildToc();
+  } catch (e) {
+    document.getElementById('status').innerHTML = emptyCard('Could not load write-up',
+      'Failed to fetch ' + cfg.file + ' (' + e.message + '). If opened locally, serve this folder with "python3 -m http.server" or use the GitHub Pages site.');
+  }
+}
+const docModal = document.getElementById('docModal');
+const imageLightbox = document.getElementById('imageLightbox');
+function showEl(el){ el.classList.add('show'); el.setAttribute('aria-hidden','false'); }
+function hideEl(el){ el.classList.remove('show'); el.setAttribute('aria-hidden','true'); }
+function openImage(src, caption){
+  const img = document.getElementById('imageLightboxImg');
+  img.src = src;
+  img.alt = caption || '';
+  document.getElementById('imageLightboxCaption').textContent = caption || src;
+  document.getElementById('imageLightboxOpen').href = src;
+  showEl(imageLightbox);
+}
+async function openDoc(path){
+  let text = embeddedDocs[path];
+  if (text === undefined) {
+    try {
+      const res = await fetch(path);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      text = await res.text();
+    } catch (e) {
+      window.open(repoBlob + path, '_blank', 'noopener');
+      return;
+    }
+  }
+  const base = path.split('/').slice(0, -1).join('/');
+  const heading = text.match(/^#\s+(.+)$/m);
+  document.getElementById('docModalTitle').textContent = heading ? heading[1].replace(/[*`_]/g,'').trim() : path.split('/').pop();
+  document.getElementById('docModalSub').textContent = path;
+  document.getElementById('docModalRaw').href = path;
+  document.getElementById('docModalGitHub').href = repoBlob + path;
+  document.getElementById('docModalBody').innerHTML = md(text, base);
+  document.querySelector('#docModal .writeup-body').scrollTop = 0;
+  showEl(docModal);
+}
+document.addEventListener('click', e => {
+  if (!(e.target instanceof Element)) return;
+  const shot = e.target.closest('.shot-open');
+  if (shot) { e.preventDefault(); openImage(shot.dataset.img, shot.dataset.caption); return; }
+  const link = e.target.closest('a[data-doc]');
+  if (link) { e.preventDefault(); openDoc(link.dataset.doc); }
+});
+document.getElementById('docModalClose').addEventListener('click', () => hideEl(docModal));
+document.getElementById('imageLightboxClose').addEventListener('click', () => hideEl(imageLightbox));
+docModal.addEventListener('click', e => { if (e.target === docModal) hideEl(docModal); });
+imageLightbox.addEventListener('click', e => { if (e.target === imageLightbox) hideEl(imageLightbox); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { hideEl(docModal); hideEl(imageLightbox); } });
+document.querySelectorAll('.seg-btn').forEach(b => b.addEventListener('click', () => loadTrack(b.dataset.track)));
+document.getElementById('filter').addEventListener('input', applyFilter);
+loadTrack(current);
+</script>
+</body>
+</html>

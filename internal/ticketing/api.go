@@ -97,11 +97,19 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		writeStatus(dir, status{Status: "open"})
 		resp := map[string]any{"key": k, "existed": false}
-		if warn := gitCommitTicket(dir, sanitizeCommitID(m.ID)+": imported"); warn != "" {
+		label := m.Title
+		if strings.TrimSpace(label) == "" {
+			label = m.ID
+		}
+		if warn := gitCommitTicket(dir, sanitizeCommitID(label)+": imported"); warn != "" {
 			resp["git_warning"] = warn
 		}
 		js(w, resp, 200)
 	case "/api/ticket":
+		if strings.HasPrefix(key, "ctf/") && !ctfKeyValid(key) {
+			fail(w, 404, "question not found")
+			return
+		}
 		dir, p1, blocks, ok := loadFull(key)
 		if !ok {
 			fail(w, 404, "ticket not found")
@@ -109,7 +117,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, map[string]any{"key": key, "meta": parseMeta(p1), "part1": p1, "blocks": blocks, "data": blocksToLegacyMap(blocks), "status": readStatus(dir)}, 200)
 	case "/api/save":
-		if strings.HasPrefix(key, "ctf/") && ctfContent != nil {
+		if strings.HasPrefix(key, "ctf/") {
+			if !ctfKeyValid(key) {
+				fail(w, 404, "question not found")
+				return
+			}
 			if d, _, ok := ctfDirOf(ctfContent, strings.TrimPrefix(key, "ctf/q")); ok {
 				_ = ensureCTFDir(d)
 			}
@@ -236,9 +248,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		action := ""
 		switch in.Status {
 		case "closed":
-			legacy := blocksToLegacyMap(blocks)
-			hasScreenshot := strings.Contains(legacy["evid"], "![") || strings.Contains(legacy["spl"], "screenshots/")
-			if !hasRealReportContent(blocks) || !hasScreenshot {
+			if !hasRealReportContent(blocks) || !submitScreenshotOK(dir, blocks) {
 				fail(w, 400, "Submit needs report content and at least one screenshot.")
 				return
 			}
@@ -266,7 +276,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		js(w, resp, 200)
 	case "/api/screenshot":
-		if strings.HasPrefix(key, "ctf/") && ctfContent != nil {
+		if strings.HasPrefix(key, "ctf/") {
+			if !ctfKeyValid(key) {
+				fail(w, 404, "question not found")
+				return
+			}
 			if d, _, ok := ctfDirOf(ctfContent, strings.TrimPrefix(key, "ctf/q")); ok {
 				_ = ensureCTFDir(d)
 			}

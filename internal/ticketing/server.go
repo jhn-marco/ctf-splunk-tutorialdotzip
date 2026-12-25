@@ -49,6 +49,8 @@ func Run() error {
 		log.Printf("Tickets git repo: %s", ticketsRepo)
 	}
 
+	resolvePortfolioConfig()
+
 	if dir, err := resolveCTFContentDir(); err != nil {
 		log.Printf("WARNING: CTF mode disabled: %v", err)
 	} else if bank, err := loadCTFBank(dir); err != nil {

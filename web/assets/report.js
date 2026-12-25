@@ -2,42 +2,7 @@ let collapsedQuerySets = new Set();
 let reportBlocks = [];
 let pendingPickKey = null;
 
-function showEmpty() {
-  $('emptyState').style.display = 'flex';
-  $('workspace').style.display = 'none';
-  $('ctfBar').style.display = 'none';
-  $('breadcrumb').textContent = mode === 'ctf' ? 'Capture the Flag' : 'Assignments';
-  $('pageTitle').textContent = mode === 'ctf' ? 'BOTSv3 CTF' : 'No assignment selected';
-  $('statusPill').style.display = 'none';
-  $('submitBtn').style.display = 'none';
-  $('reopenBtn').style.display = 'none';
-  $('copyBtn').style.display = 'none';
-  $('downloadBtn').style.display = 'none';
-  $('deleteBtn').style.display = 'none';
-  if (mode === 'ctf') {
-    $('emptyCard').innerHTML = `<h2>BOTSv3 Capture the Flag</h2>
-      <p>Select a question from the sidebar and enter the exact flag below it. A report is optional — use Add report to document your SPL query or technique for bonus points below the answer. Hints can be purchased at a point cost.</p>`;
-  } else {
-    $('emptyCard').innerHTML = `<h2>No assignment selected</h2>
-      <p>Import an assignment brief (Part 1) to create a local ticket. The app creates a separate report template (Part 2) automatically.</p>
-      <div class="empty-steps">
-        <div class="empty-step"><span class="step-num">1</span><span>Import assignment Part 1 markdown.</span></div>
-        <div class="empty-step"><span class="step-num">2</span><span>Add report sections and document your investigation.</span></div>
-        <div class="empty-step"><span class="step-num">3</span><span>Submit when the report and evidence are ready.</span></div>
-      </div>`;
-  }
-  setSaveState('Ready', '');
-  clearBanner();
-}
-
-async function closeTicket() {
-  await flushSave();
-  currentKey = null;
-  currentTicket = null;
-  locked = false;
-  showEmpty();
-  renderList();
-}
+// showEmpty() and closeTicket() live in tickets.js; report.js loads before it.
 
 function defaultHeadingForType(type) {
   const p = BLOCK_PRESETS.find(x => x.type === type);

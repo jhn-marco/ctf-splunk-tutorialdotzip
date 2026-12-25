@@ -2,20 +2,39 @@
 
 A local, zero-dependency Go + JavaScript workspace for writing Splunk investigation reports and practicing BOTSv3 Capture the Flag challenges. Tickets and CTF progress are stored as plain markdown/JSON files and automatically committed and pushed to Git.
 
-## Write-ups
+## Write-ups & public portfolio
 
-The generated portfolio write-ups are here:
+The generated local write-ups are here:
 
 - [Assignment Write-up](docs/WRITEUP.md) — assignment progress, SPL deep dives, and evidence.
-- [CTF Write-up](docs/CTF_WRITEUP.md) — BOTSv3 scoreboard, solved-question notes, and hint investment.
+- [CTF Write-up](docs/CTF_WRITEUP.md) — BOTSv3 scoreboard, solved-question notes, and hints revealed.
 
-Inside the app, open **Portfolio write-ups** in the sidebar to read, copy, or download either document.
+Inside the app, open **Portfolio write-ups** in the sidebar to read, copy, or download either document. Click any screenshot in the viewer to open a larger preview (or open it in a new tab).
+
+A public storage copy lives in the sibling repo `../writeups` (`git@github.com:jhn-marco/splunk-investigation-writeups.git`), arranged for GitHub browsing and GitHub Pages:
+
+```text
+writeups/
+├── index.html                          # web-based viewer (two tabs, TOC, section filter)
+├── README.md
+├── splunktutorial/
+│   ├── tutorial-write-up.md            # link-rewritten assignment write-up
+│   ├── assignments/                    # level-01..05 briefs, reports, SPL, screenshots
+│   └── tutorialdata.zip                # synthetic Buttercup Games logs
+└── splunkbotsv3/
+    ├── botsv3-write-up.md              # link-rewritten CTF write-up
+    ├── ctf/                            # CTF reports, SPL, screenshots
+    └── questions.csv                   # prompts only (no answers or hints)
+```
+
+Every auto-commit action in this app (import, submit, save, screenshot, CTF hint/flag/reset) also syncs and pushes that portfolio repo. Failures there surface as a `git_warning` without blocking the action. Enable GitHub Pages on `main` / root of `writeups` to serve `index.html`.
 
 ## Layout
 
 ```text
 cmd/ticketing/        application entrypoint
 cmd/writeup/          one-off write-up regeneration CLI
+cmd/syncportfolio/    one-off portfolio mirror/push CLI
 internal/ticketing/   HTTP API, report parser, Git automation, CTF engine + tests
 internal/writeup/     auto-generates docs write-ups from tickets and CTF progress
 web/                  embedded single-page UI (index.html + assets/)
@@ -37,6 +56,8 @@ Then open `http://127.0.0.1:8080`. Environment variables:
 - `TICKETS_DIR` — tickets root (default `tickets`)
 - `CTF_CONTENT_DIR` — folder with `ctf_questions.csv`, `ctf_answers.csv`, `ctf_hints.csv`
 - `PORT` — listen port (default `8080`)
+- `PORTFOLIO_DIR` — public portfolio repo (default `../writeups`); disable with `PORTFOLIO_AUTO_SYNC=0`
+- `PORTFOLIO_TEMPLATES`, `TUTORIAL_DATA`, `CTF_QUESTIONS_CSV` — override portfolio viewer/README template dir, `tutorialdata.zip`, and `ctf_questions.csv` sources
 
 The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `botsv3content/` (real BOTSv3 bank, kept local via `.gitignore`) or falls back to `samples/ctf/` (small synthetic bank with fake flags).
 
@@ -52,11 +73,11 @@ Legacy combined `report.md` files (Part 1 + Part 2 in one file) are still suppor
 
 ## Capture the Flag (BOTSv3)
 
-Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mode. The server loads the question bank at startup; answers and hints are never sent to the browser before purchase.
+Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mode. The server loads the question bank at startup; answers and hints are never sent to the browser before reveal.
 
 - Each question is stored under `tickets/ctf/qNNN/` (`.ctf`, `.status`, and optionally `report.md`, `.spl`, `screenshots/`) and auto-commits and pushes like any other ticket. No empty `report.md` is created or pushed unless you add a report.
-- Flags are matched exactly (case-sensitive) against `ctf_answers.csv`. The report is optional: submitting a correct flag alone awards the base points minus any hint costs already purchased (10% / 25% / 40% of base points for hints 1/2/3).
-- Hints require an available earned balance: a hint can only be bought when `earned points − hint spend` covers its cost (current hint spend includes hints on unsolved questions). The sidebar and write-up scoreboard show **Solved points (net)**, **Hint spend**, and **Available to spend**, and the sidebar filters questions by **All / Unsolved / Solved**.
+- Flags are matched exactly (case-sensitive) against `ctf_answers.csv`. The report is optional: submitting a correct flag alone awards the base points, regardless of hints revealed.
+- Hints are free, revealed one at a time in order, and never deduct points or require an earned balance. The sidebar and write-up scoreboard show **Solved points** and hints revealed, and the sidebar filters questions by **All / Unsolved / Solved**.
 - To earn the 5-point technique bonus, write an SPL query or a description of the technique in the report before submitting the flag. Solving locks the report; Reset clears that question's progress.
 
 ## Auto-generated write-ups
@@ -64,7 +85,7 @@ Use the **Assignments / Capture the Flag** switch in the sidebar to enter CTF mo
 Two portfolio write-ups are regenerated on every ticket action and committed with the change:
 
 - `docs/WRITEUP.md` — assignment progress plus a deep dive for every assignment: SPL, query explanation, findings, verdict/limitations, recommendations, and all screenshots.
-- `docs/CTF_WRITEUP.md` — CTF scoreboard (solved points, hint spend, available to spend), solved notes, and hint investment.
+- `docs/CTF_WRITEUP.md` — CTF scoreboard (solved points), solved notes, and hints revealed.
 
 They are derived from current state (no answers/hint text). Edit framing in `docs/templates/` (`writeup-intro.md`, `writeup-outro.md`, `ctf-writeup-intro.md`, `ctf-writeup-outro.md`); the generator only replaces the marked auto section. Manual regen: `go run ./cmd/writeup`.
 

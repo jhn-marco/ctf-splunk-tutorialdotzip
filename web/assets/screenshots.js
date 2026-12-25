@@ -1,9 +1,9 @@
 function hasScreenshot(text) {
-  return /!\[[^\]]*\]\(screenshots\/[0-9]+\.[a-z]+\)/.test(text || '');
+  return /!\[[^\]]*\]\(screenshots\/[0-9]{2,}\.(?:png|jpg|gif|webp)\)/.test(text || '');
 }
 
 function shotNames(text) {
-  return [...String(text || '').matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g)].map(m => m[2]);
+  return [...String(text || '').matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]{2,}\.(?:png|jpg|gif|webp)))\)/g)].map(m => m[2]);
 }
 
 function allScreenshotNames() {
@@ -40,7 +40,7 @@ function renderThumbs(blockIdx, setIdx) {
   const box = document.getElementById(`thumbs_b${blockIdx}_${setIdx}`);
   if (!box) return;
   const value = evidenceFor(blockIdx, setIdx);
-  const items = [...String(value || '').matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]+\.[a-z]+))\)/g)]
+  const items = [...String(value || '').matchAll(/!\[[^\]]*\]\((screenshots\/([0-9]{2,}\.(?:png|jpg|gif|webp)))\)/g)]
     .map(m => ({ path: m[1], name: m[2] }));
   if (!items.length) {
     box.innerHTML = '<div class="thumb-empty">No screenshots attached yet.</div>';
@@ -118,14 +118,17 @@ function insertScreenshotRef(blockIdx, setIdx, name) {
 }
 
 async function uploadScreenshot(file, blockIdx, setIdx) {
-  if (locked || !currentKey) return;
+  const key = currentKey;
+  if (locked || !key) return;
   try {
     setSaveState('Uploading…', 'saving');
-    const result = await api('/api/screenshot?key=' + encodeURIComponent(currentKey), {
+    const result = await api('/api/screenshot?key=' + encodeURIComponent(key), {
       method: 'POST',
       headers: { 'Content-Type': file.type || 'application/octet-stream' },
       body: file
     });
+    // The user may have switched tickets while the upload ran.
+    if (currentKey !== key) return;
     const changed = insertScreenshotRef(blockIdx, setIdx, result.name);
     if (changed) {
       markMissing(validateForSubmit());

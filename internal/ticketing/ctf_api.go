@@ -68,18 +68,11 @@ func handleCTF(w http.ResponseWriter, r *http.Request, bank *ctfBank) {
 			return
 		}
 		h := q.Hints[p.HintsUsed]
-		score := ctfScore(bank)
-		available := score["earned"] - score["hintSpent"]
-		if available < h.Cost {
-			fail(w, 400, fmt.Sprintf("not enough earned points: hint costs %d, %d available", h.Cost, max(0, available)))
-			return
-		}
 		if err := ensureCTFDir(dir); err != nil {
 			fail(w, 500, "could not create question folder")
 			return
 		}
 		p.HintsUsed++
-		p.HintSpent += h.Cost
 		if err := writeCTFProgress(dir, p); err != nil {
 			fail(w, 500, "could not save hint state")
 			return
@@ -87,16 +80,10 @@ func handleCTF(w http.ResponseWriter, r *http.Request, bank *ctfBank) {
 		resp := map[string]any{
 			"number":    h.Number,
 			"hint":      h.Text,
-			"cost":      h.Cost,
 			"hintsUsed": p.HintsUsed,
-			"hintSpent": p.HintSpent,
-			"potential": ctfPotential(q, p, dir),
+			"potential": ctfPotential(q, dir),
 			"hintsLeft": len(q.Hints) - p.HintsUsed,
-			"nextCost":  0,
 			"question":  ctfQuestionViewOf(q, dir, true),
-		}
-		if p.HintsUsed < len(q.Hints) {
-			resp["nextCost"] = q.Hints[p.HintsUsed].Cost
 		}
 		if warn := gitCommitTicket(dir, fmt.Sprintf("CTF %s: hint %d", n, h.Number)); warn != "" {
 			resp["git_warning"] = warn
@@ -135,7 +122,7 @@ func handleCTF(w http.ResponseWriter, r *http.Request, bank *ctfBank) {
 		}
 		solved := time.Now().Format("2006-01-02")
 		bonus := ctfReportBonus(dir, q.BonusPoints)
-		points := ctfPotential(q, p, dir)
+		points := ctfPotential(q, dir)
 		p.SolvedAt = solved
 		p.Bonus = bonus
 		p.Points = points
@@ -153,7 +140,6 @@ func handleCTF(w http.ResponseWriter, r *http.Request, bank *ctfBank) {
 			"basePoints": q.BasePoints,
 			"bonus":      bonus,
 			"maxBonus":   q.BonusPoints,
-			"hintSpent":  p.HintSpent,
 			"solvedAt":   solved,
 			"score":      ctfScore(bank),
 			"question":   ctfQuestionViewOf(q, dir, true),
@@ -199,10 +185,6 @@ func handleCTF(w http.ResponseWriter, r *http.Request, bank *ctfBank) {
 	}
 }
 
-func ctfPotential(q *ctfQuestion, p ctfProgress, dir string) int {
-	base := q.BasePoints - p.HintSpent
-	if base < 0 {
-		base = 0
-	}
-	return base + ctfReportBonus(dir, q.BonusPoints)
+func ctfPotential(q *ctfQuestion, dir string) int {
+	return q.BasePoints + ctfReportBonus(dir, q.BonusPoints)
 }

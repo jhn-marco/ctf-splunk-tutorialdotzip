@@ -3,6 +3,8 @@ package ticketing
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -111,6 +113,14 @@ func TestImportStartsOpenWithNoReportBlocks(t *testing.T) {
 		t.Fatalf("saved ticket = %d blocks status %q: %+v", len(ticket.Blocks), ticket.Status.Status, ticket.Blocks)
 	}
 
+	// The referenced screenshot file must exist before submit.
+	dir, _ := dirOf(imported.Key)
+	if err := os.MkdirAll(filepath.Join(dir, "screenshots"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "screenshots", "01.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	rec = call("POST", "/api/status?key="+imported.Key, `{"status":"closed"}`)
 	if rec.Code != 200 {
 		t.Fatalf("close status %d: %s", rec.Code, rec.Body.String())

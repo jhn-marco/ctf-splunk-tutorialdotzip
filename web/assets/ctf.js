@@ -4,20 +4,16 @@ function ctfSeries(n) {
   const base = Math.floor(num / 100) * 100;
   return { key: base + (base === 200 ? ' · Cloud / AWS' : base === 300 ? ' · Endpoint / AD' : ' series'), label: String(base) };
 }
-function ctfAvailablePoints() {
-  const s = ctfScoreData || {};
-  return Math.max(0, (s.earned || 0) - (s.hintSpent || 0));
-}
 function ctfNextHint(q) {
   return ((q && q.hints) || []).find(h => !h.purchased) || null;
 }
 function renderCTFScore() {
-  const s = ctfScoreData || { earned:0, max:0, solved:0, total:0, hintSpent:0 };
+  const s = ctfScoreData || { earned:0, max:0, solved:0, total:0 };
   const pct = s.max ? Math.round((s.earned / s.max) * 100) : 0;
   $('ctfScore').innerHTML = `
-    <div class="ctf-score-top"><span>Solved points (net)</span><span class="ctf-score-val">${s.earned} / ${s.max}</span></div>
+    <div class="ctf-score-top"><span>Solved points</span><span class="ctf-score-val">${s.earned} / ${s.max}</span></div>
     <div class="ctf-score-bar"><div class="ctf-score-fill" style="width:${pct}%"></div></div>
-    <div class="ctf-score-sub">${s.solved} / ${s.total} solved · ${pct}%<br>Hint spend ${s.hintSpent} pts · Available to spend ${ctfAvailablePoints()} pts</div>`;
+    <div class="ctf-score-sub">${s.solved} / ${s.total} solved · ${pct}%</div>`;
 }
 function updateCTFCounts() {
   const solved = ctfQuestions.filter(t => t.status === 'solved').length;
@@ -74,13 +70,13 @@ function renderCTFList() {
     g.items.forEach(t => {
       const solved = t.status === 'solved';
       const meta = solved
-        ? `Solved · +${t.points} pts${t.hintSpent ? ` (−${t.hintSpent} hints)` : ''}`
-        : `${t.basePoints} pts${t.bonusPoints ? ` (+${t.bonusPoints} optional)` : ''}${t.hintSpent ? ` · ${t.hintSpent} hint pts spent` : ''}`;
+        ? `Solved · +${t.points} pts`
+        : `${t.basePoints} pts${t.bonusPoints ? ` (+${t.bonusPoints} optional)` : ''}`;
       html += `
         <button type="button" class="nav-item ${currentKey === 'ctf/q' + t.number ? 'selected' : ''}" data-key="ctf/q${esc(t.number)}" title="${esc('CTF ' + t.number + ' — ' + t.question)}">
-          <span class="nav-status ${solved ? 'closed' : esc(t.status || 'open')}" aria-hidden="true"></span>
           <div class="nav-main">
             <span class="nav-id">CTF ${esc(t.number)}</span>
+            <span class="nav-rail">${esc(t.number)}</span>
             <span class="nav-title" title="${esc(t.question)}">${esc(t.question)}</span>
             <span class="nav-meta">${esc(meta)}</span>
           </div>
@@ -152,16 +148,11 @@ function ctfBarNoteText() {
   const q = c.question || {};
   if (q.status === 'solved') return 'Solved. The report is locked; use Copy report or Download to export your work.';
   const bonus = ctfBonusEligible() ? (q.bonusPoints || 0) : 0;
-  const net = Math.max(0, q.basePoints - (q.hintSpent || 0)) + bonus;
+  const net = q.basePoints + bonus;
   const reportHint = ctfReportOpen
     ? `A report is optional: an SPL query or technique description earns the +${q.bonusPoints || 0} bonus.`
     : `A report is optional: choose Add report and write an SPL query or technique description to earn the +${q.bonusPoints || 0} bonus.`;
-  const next = ctfNextHint(q);
-  const available = ctfAvailablePoints();
-  const blocked = next && next.cost > available
-    ? ` Earn ${next.cost - available} more point${next.cost - available === 1 ? '' : 's'} by solving questions to afford hint ${next.number} (${next.cost} pts).`
-    : '';
-  return `Exact match required (case-sensitive). ${reportHint} ${q.basePoints} base${q.hintSpent ? ` − ${q.hintSpent} hint pts` : ''}${bonus ? ` + ${bonus} bonus` : ''} = ${net} pts if solved now.${blocked}`;
+  return `Exact match required (case-sensitive). Hints are free. ${reportHint} ${q.basePoints} base${bonus ? ` + ${bonus} bonus` : ''} = ${net} pts if solved now.`;
 }
 function updateCTFBarNote() {
   const el = $('ctfBarNote');
@@ -171,10 +162,7 @@ function renderCTFBar() {
   const c = ctfCurrent;
   if (!c) { $('ctfBar').style.display = 'none'; return; }
   const q = c.question || {};
-  const hints = q.hints || [];
   const next = ctfNextHint(q);
-  const available = ctfAvailablePoints();
-  const canAffordHint = Boolean(next) && next.cost <= available;
   const solved = q.status === 'solved';
   const bonus = solved ? (q.bonus || 0) : (ctfBonusEligible() ? (q.bonusPoints || 0) : 0);
   const toggle = `<button type="button" class="btn" id="ctfReportToggleBtn" aria-expanded="false"></button>`;
@@ -182,16 +170,14 @@ function renderCTFBar() {
   let row = '';
   if (solved) {
     row = `<span class="ctf-solved">Solved · +${q.points} pts</span>
-      <span class="ctf-bar-note" style="margin:0">Base ${q.basePoints} + bonus ${bonus} − hints ${q.hintSpent}</span>
+      <span class="ctf-bar-note" style="margin:0">Base ${q.basePoints} + bonus ${bonus}</span>
       ${(ctfReportOpen || ctfHasReport(c.data)) ? toggle : ''}
       ${reset}`;
   } else {
-    const hintLabel = !next ? 'No hints left'
-      : canAffordHint ? `Buy hint ${next.number} (−${next.cost} pts)`
-      : `Hint ${next.number}: need ${next.cost - available} more pts`;
+    const hintLabel = next ? `Reveal hint ${next.number}` : 'No hints left';
     row = `<input class="input" id="flagInput" type="text" autocomplete="off" spellcheck="false" placeholder="Enter exact flag..." aria-label="Flag answer">
       <button type="button" class="btn btn-primary" id="flagBtn">Submit flag</button>
-      <button type="button" class="btn" id="hintBtn" ${canAffordHint ? '' : 'disabled'} title="${next ? `Hint ${next.number} costs ${next.cost} pts; solve questions to earn points.` : ''}">${hintLabel}</button>
+      <button type="button" class="btn" id="hintBtn" ${next ? '' : 'disabled'} title="${next ? `Reveal hint ${next.number} for free; hints never deduct points.` : ''}">${hintLabel}</button>
       ${toggle}
       ${reset}`;
   }
@@ -209,7 +195,7 @@ function renderCTFBar() {
     input.oninput = () => input.classList.remove('missing');
     input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submitCTFFlag(); } };
     const hintBtn = $('hintBtn');
-    if (hintBtn) hintBtn.onclick = buyCTFHint;
+    if (hintBtn) hintBtn.onclick = revealCTFHint;
   }
 }
 
@@ -239,13 +225,13 @@ async function openCTFQuestion(n) {
   $('statusPill').className = 'status-pill ' + (locked ? 'closed' : 'open');
   $('statusPill').textContent = locked ? 'Solved' : statusLabel(res.question.status);
   renderMeta({ level: 'CTF ' + n + ' — ' + series, category: 'BOTSv3', query: '' }, { status: res.question.status, submitted: res.question.solvedAt });
-  const purchased = (res.question.hints || []).filter(h => h.purchased);
-  const brief = res.question.question + (purchased.length
-    ? '\n\n### Hints purchased\n\n' + purchased.map(h => `**Hint ${h.number} (−${h.cost} pts):** ${h.text}`).join('\n\n')
+  const revealed = (res.question.hints || []).filter(h => h.purchased);
+  const brief = res.question.question + (revealed.length
+    ? '\n\n### Hints revealed\n\n' + revealed.map(h => `**Hint ${h.number}:** ${h.text}`).join('\n\n')
     : '');
   $('assignmentDoc').innerHTML = md(brief);
   $('briefTitle').textContent = 'CTF question ' + n;
-  $('briefSub').textContent = 'BOTSv3 question and hints you have purchased.';
+  $('briefSub').textContent = 'BOTSv3 question and hints you have revealed.';
   $('reportTitle').textContent = 'Investigation report';
   $('reportSub').textContent = `Optional. Add an SPL query or technique description for +${res.question.bonusPoints || 0} bonus points. Changes are saved automatically.`;
   ctfReportOpen = ctfHasReport(res.data);
@@ -271,6 +257,12 @@ async function submitCTFFlag() {
   const flag = input ? input.value : '';
   if (!flag.trim()) { showError('Enter a flag first.'); return; }
   clearBanner();
+  // Save the report first: the bonus is read from the file, and a solved
+  // question locks the report.
+  if (!(await saveBeforeSubmit())) {
+    showError('Cannot submit the flag: the report did not save. Try again.');
+    return;
+  }
   try {
     const res = await api('/api/ctf/flag?n=' + encodeURIComponent(ctfCurrent.question.number), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ flag })
@@ -296,7 +288,7 @@ async function resetCTFQuestion() {
   const n = ctfCurrent.question.number;
   const ok = await confirmDialog({
     title: `Reset CTF ${n}?`,
-    message: 'This clears the report, screenshots, purchased hints, and solved score for this question so you can start over.',
+    message: 'This clears the report, screenshots, revealed hints, and solved score for this question so you can start over.',
     okText: 'Reset question',
     danger: true
   });
@@ -313,26 +305,24 @@ async function resetCTFQuestion() {
   }
 }
 
-async function buyCTFHint() {
+async function revealCTFHint() {
   if (!ctfCurrent || locked) return;
   const hints = ctfCurrent.question.hints || [];
   const next = hints.find(h => !h.purchased);
   if (!next) return;
   const ok = await confirmDialog({
-    title: `Buy hint ${next.number}?`,
-    message: next.cost > 0
-      ? `This reveals hint ${next.number} and deducts ${next.cost} points from this question's maximum score.`
-      : `This reveals hint ${next.number} at no point cost.`,
-    okText: `Buy hint (−${next.cost} pts)`
+    title: `Reveal hint ${next.number}?`,
+    message: `This reveals hint ${next.number} for free. Hints never deduct points.`,
+    okText: 'Reveal hint'
   });
   if (!ok) return;
   try {
     const res = await api('/api/ctf/hint?n=' + encodeURIComponent(ctfCurrent.question.number), { method: 'POST' });
     await loadCTF();
     await openCTFQuestion(ctfCurrent.question.number);
-    toast(`Hint ${res.number} revealed (−${res.cost} pts)`, 'ok');
+    toast(`Hint ${res.number} revealed`, 'ok');
     if (res.git_warning) showGitWarning(res.git_warning);
   } catch (e) {
-    showError(e.message || 'Could not buy hint.');
+    showError(e.message || 'Could not reveal hint.');
   }
 }

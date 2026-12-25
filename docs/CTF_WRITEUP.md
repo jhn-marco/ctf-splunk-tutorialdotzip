@@ -19,14 +19,12 @@ The assignment write-up is kept separately in [WRITEUP.md](WRITEUP.md). The sect
 | --- | --- |
 | Questions | 58 |
 | Max points | 23340 |
-| Solved | 1 |
-| Solved points | 50 |
+| Solved | 0 |
+| Solved points | 0 |
 
 ### Solved questions
 
-| # | Question | Points | Bonus | Hints | Solved |
-| --- | --- | ---: | ---: | ---: | --- |
-| 1 | This is a simple question to get you familiar with submitting answers. What is the name of the company that ma… | 50 | 0 | 0 | 2026-12-26 |
+No flags submitted yet.
 
 ### Investigation notes
 
@@ -34,15 +32,7 @@ No reports or evidence files attached to solved questions yet. Add a report to a
 
 ### Hints revealed
 
-| Question | Hints revealed | Status |
-| --- | ---: | --- |
-| Q200 | 2 | in progress |
-| Q201 | 3 | in progress |
-| Q202 | 1 | in progress |
-| Q203 | 1 | in progress |
-| Q204 | 1 | in progress |
-| Q210 | 3 | in progress |
-
+No hints revealed yet.
 ### Question bank coverage
 
 | Topic family | Questions |

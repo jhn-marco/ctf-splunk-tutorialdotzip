@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -29,13 +30,42 @@ type QuestionMeta struct {
 	Text        string
 	BasePoints  int
 	BonusPoints int
-	HintCosts   []int
 }
 
 type Config struct {
 	TicketsDir string
 	RepoRoot   string
 	Questions  []QuestionMeta
+
+	// Relative link prefixes for generated evidence links. Empty values default
+	// to "../tickets" (docs/ output). Portfolio sync uses "assignments" and "ctf".
+	AssignmentLinkPrefix string
+	CTFLinkPrefix        string
+
+	// TemplatesDir overrides docs/templates under RepoRoot (used by portfolio sync).
+	TemplatesDir string
+}
+
+func (cfg Config) templatesDir() string {
+	if cfg.TemplatesDir != "" {
+		return cfg.TemplatesDir
+	}
+	return filepath.Join(cfg.RepoRoot, "docs", "templates")
+}
+
+func (cfg Config) assignmentLink(base string) string {
+	return link(cfg.AssignmentLinkPrefix, base)
+}
+
+func (cfg Config) ctfLink(base string) string {
+	return link(cfg.CTFLinkPrefix, base)
+}
+
+func link(prefix, base string) string {
+	if prefix == "" {
+		prefix = "../tickets"
+	}
+	return path.Join(prefix, filepath.ToSlash(base))
 }
 
 type assignment struct {
@@ -61,10 +91,30 @@ type statusFile struct {
 
 type ctfProgress struct {
 	HintsUsed int    `json:"hintsUsed"`
-	HintSpent int    `json:"hintSpent"`
 	SolvedAt  string `json:"solvedAt,omitempty"`
 	Bonus     int    `json:"bonus,omitempty"`
 	Points    int    `json:"points,omitempty"`
+}
+
+// Render produces both complete write-up documents (assignment, CTF) without
+// writing any files. Callers can use custom link prefixes for a public mirror.
+func Render(cfg Config) (assignments, ctf string, err error) {
+	templatesDir := cfg.templatesDir()
+	assignBody, err := renderAssignments(cfg)
+	if err != nil {
+		return "", "", err
+	}
+	assignments, err = renderTarget(templatesDir, "writeup-intro.md", "writeup-outro.md",
+		"# Splunk Investigation Workspace\n\n", markerStart, markerEnd, assignBody)
+	if err != nil {
+		return "", "", err
+	}
+	ctf, err = renderTarget(templatesDir, "ctf-writeup-intro.md", "ctf-writeup-outro.md",
+		"# BOTSv3 Capture the Flag Write-up\n\n", ctfMarkerStart, ctfMarkerEnd, renderCTF(cfg))
+	if err != nil {
+		return "", "", err
+	}
+	return assignments, ctf, nil
 }
 
 // RefreshAll regenerates both the assignment write-up and the CTF write-up,
@@ -74,7 +124,7 @@ func RefreshAll(cfg Config) ([]string, error) {
 		return nil, fmt.Errorf("repo root is empty")
 	}
 	docsDir := filepath.Join(cfg.RepoRoot, "docs")
-	templatesDir := filepath.Join(docsDir, "templates")
+	templatesDir := cfg.templatesDir()
 	assignBody, err := renderAssignments(cfg)
 	if err != nil {
 		return nil, err
@@ -109,14 +159,14 @@ func Refresh(cfg Config) (bool, error) {
 	return false, nil
 }
 
-func writeTarget(docsDir, templatesDir, file, introFile, outroFile, defaultIntro, start, end, body string) (bool, error) {
+func renderTarget(templatesDir, introFile, outroFile, defaultIntro, start, end, body string) (string, error) {
 	intro, err := readOptional(filepath.Join(templatesDir, introFile))
 	if err != nil && !os.IsNotExist(err) {
-		return false, err
+		return "", err
 	}
 	outro, err := readOptional(filepath.Join(templatesDir, outroFile))
 	if err != nil && !os.IsNotExist(err) {
-		return false, err
+		return "", err
 	}
 	if strings.TrimSpace(intro) == "" {
 		intro = defaultIntro
@@ -129,12 +179,19 @@ func writeTarget(docsDir, templatesDir, file, introFile, outroFile, defaultIntro
 	if s := strings.TrimSpace(outro); s != "" {
 		b.WriteString("\n" + s + "\n")
 	}
-	out := []byte(b.String())
+	return b.String(), nil
+}
+
+func writeTarget(docsDir, templatesDir, file, introFile, outroFile, defaultIntro, start, end, body string) (bool, error) {
+	out, err := renderTarget(templatesDir, introFile, outroFile, defaultIntro, start, end, body)
+	if err != nil {
+		return false, err
+	}
 	target := filepath.Join(docsDir, file)
-	if old, err := os.ReadFile(target); err == nil && string(old) == string(out) {
+	if old, err := os.ReadFile(target); err == nil && string(old) == out {
 		return false, nil
 	}
-	if err := os.WriteFile(target, out, 0o644); err != nil {
+	if err := os.WriteFile(target, []byte(out), 0o644); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -146,10 +203,6 @@ func readOptional(path string) (string, error) {
 		return "", os.ErrNotExist
 	}
 	return string(b), err
-}
-
-func link(base string) string {
-	return "../" + filepath.ToSlash(filepath.Join("tickets", filepath.FromSlash(base)))
 }
 
 func renderAssignments(cfg Config) (string, error) {
@@ -175,23 +228,23 @@ func renderAssignments(cfg Config) (string, error) {
 		}
 		q := "—"
 		if len(a.SplFiles) > 0 {
-			q = fmt.Sprintf("[SPL](%s)", link(a.Key+"/"+filepath.Base(a.SplFiles[0])))
+			q = fmt.Sprintf("[SPL](%s)", cfg.assignmentLink(a.Key+"/"+filepath.Base(a.SplFiles[0])))
 		}
 		r := "—"
 		if a.ReportExists {
-			r = fmt.Sprintf("[Report](%s)", link(a.Key+"/report.md"))
+			r = fmt.Sprintf("[Report](%s)", cfg.assignmentLink(a.Key+"/report.md"))
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n",
 			a.ID, escapeCell(title), escapeCell(a.Level), a.Status, a.Submitted, q, r)
 	}
 	b.WriteString("\n## Investigation deep dives\n\n")
 	for _, a := range assignments {
-		writeAssignmentDeepDive(&b, a)
+		writeAssignmentDeepDive(&b, a, cfg.AssignmentLinkPrefix)
 	}
 	return b.String(), nil
 }
 
-func writeAssignmentDeepDive(b *strings.Builder, a assignment) {
+func writeAssignmentDeepDive(b *strings.Builder, a assignment, linkPrefix string) {
 	title := a.Title
 	if title == "" {
 		title = a.ID
@@ -202,7 +255,7 @@ func writeAssignmentDeepDive(b *strings.Builder, a assignment) {
 		statusLine += " · submitted " + a.Submitted
 	}
 	if a.ReportExists {
-		statusLine += fmt.Sprintf(" · [Report](%s)", link(a.Key+"/report.md"))
+		statusLine += fmt.Sprintf(" · [Report](%s)", link(linkPrefix, a.Key+"/report.md"))
 	}
 	b.WriteString(statusLine + "\n\n")
 	b.WriteString(deepDiveNote(a) + "\n\n")
@@ -216,13 +269,39 @@ func writeAssignmentDeepDive(b *strings.Builder, a assignment) {
 
 	_, p2 := readTicketParts(a.Dir)
 	sections := parseReportSections(p2)
-	writeReportSubsection(b, "Query explanation", sectionText(sections, "query explanation"))
-	b.WriteString(renderEvidence(a))
+	writeReportSubsection(b, "Query explanation", queryExplanationText(sections))
+	b.WriteString(renderEvidence(a, linkPrefix))
 	writeReportSubsection(b, "Findings", sectionText(sections, "findings and conclusion", "findings"))
 	writeReportSubsection(b, "Verdict", sectionText(sections, "verdict"))
 	writeReportSubsection(b, "Explanation", sectionText(sections, "explanation"))
 	writeReportSubsection(b, "Detection limitations", sectionText(sections, "detection limitations"))
 	writeReportSubsection(b, "Recommendations", sectionText(sections, "recommendations"))
+}
+
+func queryExplanationText(sections []reportSection) string {
+	var texts []string
+	for _, sec := range sections {
+		if sec.heading != "query explanation" {
+			continue
+		}
+		if t := cleanReportText(strings.Join(sec.lines, "\n")); t != "" {
+			texts = append(texts, t)
+		}
+	}
+	switch len(texts) {
+	case 0:
+		return ""
+	case 1:
+		return texts[0]
+	}
+	var b strings.Builder
+	for i, t := range texts {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		fmt.Fprintf(&b, "**Query %d**\n\n%s", i+1, t)
+	}
+	return b.String()
 }
 
 func writeReportSubsection(b *strings.Builder, heading, content string) {
@@ -232,7 +311,7 @@ func writeReportSubsection(b *strings.Builder, heading, content string) {
 	fmt.Fprintf(b, "**%s**\n\n%s\n\n", heading, content)
 }
 
-func renderEvidence(a assignment) string {
+func renderEvidence(a assignment, linkPrefix string) string {
 	if len(a.Screenshots) == 0 {
 		return "**Evidence**\n\nNo screenshot attached yet.\n\n"
 	}
@@ -258,7 +337,7 @@ func renderEvidence(a assignment) string {
 		for i := start; i < end; i++ {
 			name := a.Screenshots[i]
 			alt := fmt.Sprintf("%s screenshot %s", a.ID, name)
-			fmt.Fprintf(&b, " ![%s](%s) |", alt, link(a.Key+"/screenshots/"+name))
+			fmt.Fprintf(&b, " ![%s](%s) |", alt, link(linkPrefix, a.Key+"/screenshots/"+name))
 		}
 		b.WriteString("\n\n")
 	}
@@ -485,7 +564,7 @@ func renderCTF(cfg Config) string {
 	if len(cfg.Questions) == 0 {
 		return "## Progress\n\nCTF content not loaded.\n"
 	}
-	maxScore, earned, hintSpent, solved := 0, 0, 0, 0
+	maxScore, earned, solved := 0, 0, 0
 	type solvedRow struct {
 		num, text, points, bonus, date string
 		hints                          int
@@ -495,7 +574,6 @@ func renderCTF(cfg Config) string {
 		maxScore += q.BasePoints + q.BonusPoints
 		p := readProgress(filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number))
 		earned += p.Points
-		hintSpent += p.HintSpent
 		if p.SolvedAt == "" {
 			continue
 		}
@@ -523,19 +601,13 @@ func renderCTF(cfg Config) string {
 		return a < b
 	})
 
-	available := earned - hintSpent
-	if available < 0 {
-		available = 0
-	}
 	var b strings.Builder
 	b.WriteString("## Scoreboard\n\n")
 	b.WriteString("| Metric | Value |\n| --- | --- |\n")
 	fmt.Fprintf(&b, "| Questions | %d |\n", len(cfg.Questions))
 	fmt.Fprintf(&b, "| Max points | %d |\n", maxScore)
 	fmt.Fprintf(&b, "| Solved | %d |\n", solved)
-	fmt.Fprintf(&b, "| Solved points (net) | %d |\n", earned)
-	fmt.Fprintf(&b, "| Hint spend | %d |\n", hintSpent)
-	fmt.Fprintf(&b, "| Available to spend | %d |\n\n", available)
+	fmt.Fprintf(&b, "| Solved points | %d |\n\n", earned)
 	b.WriteString("### Solved questions\n\n")
 	if len(rows) == 0 {
 		b.WriteString("No flags submitted yet.\n\n")
@@ -558,13 +630,13 @@ func renderCTF(cfg Config) string {
 		dir := filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number)
 		parts := []string{}
 		if _, err := os.Stat(filepath.Join(dir, "report.md")); err == nil {
-			parts = append(parts, fmt.Sprintf("[Report](%s)", link("ctf/q"+q.Number+"/report.md")))
+			parts = append(parts, fmt.Sprintf("[Report](%s)", cfg.ctfLink("ctf/q"+q.Number+"/report.md")))
 		}
 		if spls, err := filepath.Glob(filepath.Join(dir, "*.spl")); err == nil && len(spls) > 0 {
-			parts = append(parts, fmt.Sprintf("[SPL](%s)", link("ctf/q"+q.Number+"/"+filepath.Base(spls[0]))))
+			parts = append(parts, fmt.Sprintf("[SPL](%s)", cfg.ctfLink("ctf/q"+q.Number+"/"+filepath.Base(spls[0]))))
 		}
 		if shots, err := filepath.Glob(filepath.Join(dir, "screenshots", "*")); err == nil && len(shots) > 0 {
-			parts = append(parts, fmt.Sprintf("[Evidence](%s)", link("ctf/q"+q.Number+"/screenshots/"+filepath.Base(shots[0]))))
+			parts = append(parts, fmt.Sprintf("[Evidence](%s)", cfg.ctfLink("ctf/q"+q.Number+"/screenshots/"+filepath.Base(shots[0]))))
 		}
 		if len(parts) == 0 {
 			continue
@@ -575,7 +647,7 @@ func renderCTF(cfg Config) string {
 	if notes == 0 {
 		b.WriteString("No reports or evidence files attached to solved questions yet. Add a report to a CTF question to earn the 5-point technique bonus and link it here.\n")
 	}
-	b.WriteString("\n### Hint investment\n\n")
+	b.WriteString("\n### Hints revealed\n\n")
 	var hintLines []string
 	for _, q := range cfg.Questions {
 		p := readProgress(filepath.Join(cfg.TicketsDir, "ctf", "q"+q.Number))
@@ -586,12 +658,12 @@ func renderCTF(cfg Config) string {
 		if p.SolvedAt != "" {
 			state = "solved"
 		}
-		hintLines = append(hintLines, fmt.Sprintf("| Q%s | %d | %d | %s |\n", q.Number, p.HintsUsed, p.HintSpent, state))
+		hintLines = append(hintLines, fmt.Sprintf("| Q%s | %d | %s |\n", q.Number, p.HintsUsed, state))
 	}
 	if len(hintLines) == 0 {
-		b.WriteString("No hints purchased yet.\n")
+		b.WriteString("No hints revealed yet.\n")
 	} else {
-		b.WriteString("| Question | Hints used | Points deducted | Status |\n| --- | ---: | ---: | --- |\n")
+		b.WriteString("| Question | Hints revealed | Status |\n| --- | ---: | --- |\n")
 		b.WriteString(strings.Join(hintLines, ""))
 		b.WriteString("\n")
 	}
@@ -748,7 +820,7 @@ func splBody(files []string) string {
 		if err != nil {
 			continue
 		}
-		s := strings.TrimSpace(string(b))
+		s := strings.TrimSpace(ExtractSplQueries(string(b)))
 		if s == "" {
 			continue
 		}
@@ -759,6 +831,73 @@ func splBody(files []string) string {
 		parts = append(parts, s)
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+var (
+	queryMarkerRe    = regexp.MustCompile(`(?m)^[ \t]*---[ \t]*Query[ \t]+\d+[ \t]*---[ \t]*$`)
+	splSectionStopRe = regexp.MustCompile(`(?i)^#{2,3}[ \t]+(?:Query[ \t]+)?(?:Explanation|Screenshots?[ \t]*/?[ \t]*Evidence|Evidence)[ \t]*$`)
+)
+
+// ExtractSplQueries returns only the SPL query text from a block or saved
+// .spl file. It strips markdown code fences and explanation/evidence sections
+// that older saves wrote into the same content.
+func ExtractSplQueries(content string) string {
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	chunks := queryMarkerRe.Split(content, -1)
+	var parts []string
+	for _, chunk := range chunks {
+		if strings.TrimSpace(chunk) == "" {
+			continue
+		}
+		if q := extractSplFromChunk(chunk); q != "" {
+			parts = append(parts, q)
+		}
+	}
+	if len(parts) <= 1 {
+		if len(parts) == 1 {
+			return parts[0]
+		}
+		return ""
+	}
+	for i := range parts {
+		parts[i] = "--- Query " + strconv.Itoa(i+1) + " ---\n" + parts[i]
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func extractSplFromChunk(chunk string) string {
+	var fenced, plain []string
+	inFence := false
+	fenceTicks := 0
+	sawFence := false
+	for _, raw := range strings.Split(chunk, "\n") {
+		t := strings.TrimSpace(raw)
+		if inFence {
+			if run := leadingBackticks(t); run >= fenceTicks && strings.TrimSpace(t[run:]) == "" {
+				inFence = false
+				continue
+			}
+			fenced = append(fenced, raw)
+			continue
+		}
+		if run := leadingBackticks(t); run >= 3 {
+			rest := strings.ToLower(strings.TrimSpace(t[run:]))
+			if rest == "" || rest == "spl" {
+				inFence = true
+				fenceTicks = run
+				sawFence = true
+				continue
+			}
+		}
+		if splSectionStopRe.MatchString(t) {
+			break
+		}
+		plain = append(plain, raw)
+	}
+	if sawFence {
+		return strings.TrimSpace(strings.Join(fenced, "\n"))
+	}
+	return strings.TrimSpace(strings.Join(plain, "\n"))
 }
 
 func trimTrailingWhitespace(s string) string {

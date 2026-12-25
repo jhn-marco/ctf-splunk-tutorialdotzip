@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"splunk-ticketing/internal/writeup"
 )
 
 type reportBlock struct {
@@ -237,8 +239,8 @@ func blocksToLegacyMap(blocks []reportBlock) map[string]string {
 		case "objective":
 			out["obj"] = c
 		case "spl_evidence":
-			// extract fenced spl and collect remainder as evidence/expl text heuristically
-			out["spl"] = c
+			// Keep the saved .spl file and legacy SPL field limited to query text.
+			out["spl"] = writeup.ExtractSplQueries(c)
 			out["evid"] = c
 			out["expl"] = c
 		case "query_explanation":
@@ -394,6 +396,17 @@ func referencedScreenshotsInBlocks(blocks []reportBlock) map[string]bool {
 		}
 	}
 	return refs
+}
+
+// submitScreenshotOK reports whether the report references at least one
+// screenshot file that exists in the ticket folder.
+func submitScreenshotOK(dir string, blocks []reportBlock) bool {
+	for name := range referencedScreenshotsInBlocks(blocks) {
+		if info, err := os.Stat(filepath.Join(dir, "screenshots", name)); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 func cleanupOrphanScreenshotsBlocks(dir string, blocks []reportBlock) {
