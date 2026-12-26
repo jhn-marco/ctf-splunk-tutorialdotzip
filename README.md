@@ -68,12 +68,15 @@ The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `botsv3conten
 docker compose up --build
 ```
 
-Then open `http://127.0.0.1:8080`. The container mounts `./tickets` at `/app/tickets` and the sibling `../writeups` at `/writeups`. The image includes Git and SSH for portfolio commits and pushes. Real `botsv3content/` is not baked into the image; uncomment the mount in `docker-compose.yml` to use it. To build and run without Compose:
+Then open `http://127.0.0.1:8080`. The container mounts `./tickets` at `/app/tickets`, the workspace `.git` at `/app/.git`, your `~/.gitconfig` for commit identity, and the sibling `../writeups` at `/writeups`. The image includes Git and SSH for portfolio commits and pushes; `docker-compose.yml` mounts your `~/.ssh` folder so the container can push to GitHub. Real `botsv3content/` is not baked into the image; uncomment its mount in `docker-compose.yml` to use it. To build and run without Compose:
 
 ```bash
 docker build -t splunk-ticketing .
 docker run --rm -p 127.0.0.1:8080:8080 \
+  -e GIT_DISCOVERY_ACROSS_FILESYSTEM=1 \
   -v "$PWD/tickets:/app/tickets" \
+  -v "$PWD/.git:/app/.git" \
+  -v "$HOME/.gitconfig:/home/app/.gitconfig:ro" \
   -v "$PWD/../writeups:/writeups" \
   splunk-ticketing
 ```

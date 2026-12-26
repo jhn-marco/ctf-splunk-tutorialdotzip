@@ -12,10 +12,18 @@ services:
       CTF_CONTENT_DIR: /app/samples/ctf
       HOST: 0.0.0.0
       PORT: "8080"
+      # Allow git to find /app/.git from the separately mounted tickets folder.
+      GIT_DISCOVERY_ACROSS_FILESYSTEM: "1"
       # PORTFOLIO_AUTO_SYNC: "0"
     volumes:
       # Ticket briefs and local hydrated evidence.
       - ./tickets:/app/tickets
+      # Workspace git metadata so the app can auto-commit ticket changes.
+      - ./.git:/app/.git
+      # Your Git identity for auto-commits (name and email).
+      - ${HOME}/.gitconfig:/home/app/.gitconfig:ro
+      # SSH key and known_hosts so the container can push to GitHub.
+      - ${HOME}/.ssh:/home/app/.ssh:ro
       # Sibling writeups repo; created automatically by the app if missing.
       - ../writeups:/writeups
       # Optional real BOTSv3 bank (not baked into the image):

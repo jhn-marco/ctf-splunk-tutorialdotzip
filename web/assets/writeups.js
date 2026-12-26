@@ -10,12 +10,25 @@ function writeupTitle(kind) {
   return kind === 'ctf' ? 'CTF Write-up' : 'Assignment Write-up';
 }
 
+function writeupTicketRel(href) {
+  const path = String(href || '')
+    .replace(/^\.\.\/tickets\//, '')
+    .replace(/^assignments\//, '');
+  return /^(?:level-0[1-5]\/[^/]+\/|ctf\/q[0-9]+\/)/.test(path) ? path : '';
+}
+
 function prepareWriteupMarkdown(src) {
   return String(src || '')
-    .replace(/!\[([^\]]*)\]\(\.\.\/tickets\/([^)]+)\)/g, (_, alt, path) => `![${alt}](/files/${path})`)
-    .replace(/\[([^\]]+)\]\(\.\.\/tickets\/([^/)]+\/[^/)]+)\/[^)]*\)/g, (_, text, key) => `[${text}](#ticket:${key})`)
-    .replace(/\[([^\]]+)\]\(CTF_WRITEUP\.md\)/g, '[$1](#writeup:ctf)')
-    .replace(/\[([^\]]+)\]\(WRITEUP\.md\)/g, '[$1](#writeup:assignments)');
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, href) => {
+      const rel = writeupTicketRel(href);
+      return rel ? `![${alt}](/files/${rel})` : match;
+    })
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, text, href) => {
+      const rel = writeupTicketRel(href);
+      return rel ? `[${text}](#ticket:${rel.replace(/\/[^/]*$/, '')})` : match;
+    })
+    .replace(/\[([^\]]+)\]\((?:CTF_WRITEUP\.md|\.\.\/splunkbotsv3\/botsv3-write-up\.md)\)/g, '[$1](#writeup:ctf)')
+    .replace(/\[([^\]]+)\]\((?:WRITEUP\.md|\.\.\/splunktutorial\/tutorial-write-up\.md)\)/g, '[$1](#writeup:assignments)');
 }
 
 async function openWriteups(kind) {
