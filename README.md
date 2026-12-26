@@ -39,7 +39,8 @@ internal/app/         ticket/CTF file storage, reports, write-ups, Git + portfol
 internal/server/      HTTP API, embedded asset serving, localhost/CSRF guard
 web/                  embedded single-page UI (index.html + assets/)
 docs/                 generated write-ups, templates, architecture notes
-samples/ctf/          synthetic, publish-safe demo question bank
+ctf/                  BOTSv3 CTF question, answer, and hint CSVs (default bank)
+samples/ctf/          synthetic, publish-safe demo question bank for tests/demos
 tickets/              investigation tickets (level-01..05) and CTF progress (ctf/)
 ```
 
@@ -60,7 +61,7 @@ Then open `http://127.0.0.1:8080`. Environment variables:
 - `PORTFOLIO_DIR` — public portfolio repo (default `../writeups`, created automatically at startup if missing); disable with `PORTFOLIO_AUTO_SYNC=0`
 - `PORTFOLIO_TEMPLATES`, `TUTORIAL_DATA`, `CTF_QUESTIONS_CSV` — override portfolio viewer/README template dir, `tutorialdata.zip`, and `ctf_questions.csv` sources
 
-The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `botsv3content/` (real BOTSv3 bank, kept local via `.gitignore`) or falls back to `samples/ctf/` (small synthetic bank with fake flags).
+The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `ctf/` (BOTSv3 question/answer/hint CSVs), legacy `botsv3content/`, or falls back to `samples/ctf/` (small synthetic bank with fake flags for demos and tests).
 
 ### Docker
 
@@ -68,7 +69,7 @@ The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `botsv3conten
 docker compose up --build
 ```
 
-Then open `http://127.0.0.1:8080`. The container mounts `./tickets` at `/app/tickets`, the workspace `.git` at `/app/.git`, your `~/.gitconfig` for commit identity, and the sibling `../writeups` at `/writeups`. The image includes Git and SSH for portfolio commits and pushes; `docker-compose.yml` mounts your `~/.ssh` folder so the container can push to GitHub. Real `botsv3content/` is not baked into the image; uncomment its mount in `docker-compose.yml` to use it. To build and run without Compose:
+Then open `http://127.0.0.1:8080`. The container mounts `./tickets` at `/app/tickets`, the workspace `.git` at `/app/.git`, your `~/.gitconfig` for commit identity, and the sibling `../writeups` at `/writeups`. The image includes Git and SSH for portfolio commits and pushes; `docker-compose.yml` mounts your `~/.ssh` folder so the container can push to GitHub. The image includes the `ctf/` CSV bank at `/app/ctf`; uncomment the `botsv3content/` mount only if you prefer a separate local bank. To build and run without Compose:
 
 ```bash
 docker build -t splunk-ticketing .
@@ -107,7 +108,7 @@ They are derived from current state (no answers/hint text). Edit framing in `doc
 
 ## Security
 
-Keep `botsv3content/` out of any pushed repository: `ctf_answers.csv` contains the CTF flags and plaintext credentials from the BOTSv3 scenario. It is excluded by `.gitignore`; `samples/ctf/` provides safe demo data with synthetic flags.
+`ctf/` contains the real BOTSv3 question bank: `ctf_answers.csv` contains flags and scenario answers, and `ctf_hints.csv` contains hints. Keep this repository private and do not publish `ctf/ctf_answers.csv` or `ctf/ctf_hints.csv`. The legacy `botsv3content/` folder remains excluded by `.gitignore`; `samples/ctf/` provides safe synthetic demo data with fake flags for tests and public demos.
 
 ## Tests
 

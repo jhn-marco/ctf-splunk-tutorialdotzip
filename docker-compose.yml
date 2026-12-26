@@ -9,7 +9,7 @@ services:
       APP_GID: "${GID:-1000}"
       TICKETS_DIR: /app/tickets
       PORTFOLIO_DIR: /writeups
-      CTF_CONTENT_DIR: /app/samples/ctf
+      CTF_CONTENT_DIR: /app/ctf
       HOST: 0.0.0.0
       PORT: "8080"
       # Allow git to find /app/.git from the separately mounted tickets folder.

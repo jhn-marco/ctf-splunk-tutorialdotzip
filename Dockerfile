@@ -18,12 +18,13 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 COPY --from=build /src/.gitignore ./
 COPY --from=build /src/docs/templates ./docs/templates
 COPY --from=build /src/samples ./samples
+COPY --from=build /src/ctf ./ctf
 COPY --from=build /src/tickets ./tickets
 RUN mkdir -p /writeups && chown -R app:app /app /writeups
 
 ENV TICKETS_DIR=/app/tickets \
     PORTFOLIO_DIR=/writeups \
-    CTF_CONTENT_DIR=/app/samples/ctf \
+    CTF_CONTENT_DIR=/app/ctf \
     HOST=0.0.0.0 \
     PORT=8080 \
     HOME=/home/app \

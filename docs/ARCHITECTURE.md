@@ -20,7 +20,8 @@
 - `web/` — embedded single-page UI (`index.html`, CSS/JS grouped by concern) exposed through `web/embed.go`.
 - `docs/templates/` — write-up framing templates and the public portfolio viewer template.
 - `docs/templates/portfolio/` — public-facing `index.html` viewer, `README.md`, and intro/outro framing for the published writeups repo.
-- `samples/ctf/` — synthetic CSV bank with fake flags for public demos and tests.
+- `ctf/` — real BOTSv3 question, answer, and hint CSVs loaded by default (`CTF_CONTENT_DIR=/app/ctf` in Docker).
+- `samples/ctf/` — synthetic CSV bank with fake flags for tests and public demos.
 
 ## Request flow
 
