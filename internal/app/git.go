@@ -70,19 +70,37 @@ func (a *App) gitCommitTicket(ticketDir, message string) string {
 	if a.cfg.TicketsRepo == "" {
 		return "git repo not found for the tickets folder"
 	}
-	rel, err := a.relToRepo(ticketDir)
-	if err != nil {
-		return "auto-commit skipped: " + err.Error()
+	// The workspace repo tracks only ticket assignment briefs; generated
+	// reports, SPL files, screenshots, and status files live in the public
+	// writeups repo. Stage assignment.md explicitly instead of the whole
+	// ticket folder so this stays true even when .gitignore is unavailable
+	// (for example in a container).
+	assignmentPath := filepath.Join(ticketDir, "assignment.md")
+	paths := []string{}
+	addArgs := []string{"-C", a.cfg.TicketsRepo}
+	if info, err := os.Stat(assignmentPath); err == nil && !info.IsDir() {
+		rel, err := a.relToRepo(assignmentPath)
+		if err != nil {
+			return "auto-commit skipped: " + err.Error()
+		}
+		paths = append(paths, rel)
+		addArgs = append(addArgs, "add", "--", rel)
+	} else if os.IsNotExist(err) {
+		// A deleted ticket has no assignment file; stage only deletions of
+		// already-tracked files under the ticket folder.
+		rel, err := a.relToRepo(ticketDir)
+		if err != nil {
+			return "auto-commit skipped: " + err.Error()
+		}
+		paths = append(paths, rel)
+		addArgs = append(addArgs, "add", "-u", "--", rel)
+	} else {
+		return "auto-commit skipped: could not inspect assignment brief"
 	}
 
 	a.gitMu.Lock()
 	defer a.gitMu.Unlock()
 
-	// The workspace repo tracks only ticket assignment briefs; generated
-	// write-ups are written to the public writeups repo by syncPortfolioLocked.
-	paths := []string{rel}
-
-	addArgs := append([]string{"-C", a.cfg.TicketsRepo, "add", "-A", "--"}, paths...)
 	add := exec.Command("git", addArgs...)
 	if out, err := add.CombinedOutput(); err != nil {
 		return "git add failed: " + strings.TrimSpace(string(out)) + " (" + err.Error() + ")"

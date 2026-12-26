@@ -176,9 +176,11 @@ func TestGitCommitTicketPushesBothRepos(t *testing.T) {
 	}
 
 	ticket := filepath.Join(working, "tickets", "level-01", "a01-inventory")
+	writeTestFile(t, filepath.Join(ticket, "assignment.md"), "# brief\n")
 	writeTestFile(t, filepath.Join(ticket, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nDone.\n")
 	writeTestFile(t, filepath.Join(ticket, "A01.spl"), "index=tutorial\n")
 	writeTestFile(t, filepath.Join(ticket, ".status"), `{"status":"closed","submitted":"2026-12-26"}`)
+	writeTestFile(t, filepath.Join(ticket, "screenshots", "01.png"), "png")
 	writeTestFile(t, filepath.Join(root, "tutorialdata.zip"), "zip")
 	writeTestFile(t, filepath.Join(root, "ctf_questions.csv"), "_key,Number,Question\n,1,Prompt\n")
 
@@ -195,17 +197,68 @@ func TestGitCommitTicketPushesBothRepos(t *testing.T) {
 	if warn := a.gitCommitTicket(ticket, "A01: submitted"); warn != "" {
 		t.Fatalf("gitCommitTicket: %s", warn)
 	}
-	for _, tc := range []struct{ remote, dir, want string }{
-		{workingRemote, working, "tickets/level-01/a01-inventory/report.md"},
-		{portfolioRemote, portfolio, "splunktutorial/assignments/level-01/a01-inventory/report.md"},
+	logOut, err := exec.Command("git", "-C", portfolioRemote, "log", "--oneline", "main").CombinedOutput()
+	if err != nil || !strings.Contains(string(logOut), "A01: submitted") {
+		t.Errorf("portfolio remote log = %q, err = %v", logOut, err)
+	}
+	if _, err := os.Stat(filepath.Join(portfolio, "splunktutorial", "assignments", "level-01", "a01-inventory", "report.md")); err != nil {
+		t.Errorf("missing portfolio report: %v", err)
+	}
+	for _, want := range []string{
+		"splunktutorial/assignments/level-01/a01-inventory/report.md",
+		"splunktutorial/assignments/level-01/a01-inventory/A01.spl",
+		"splunktutorial/assignments/level-01/a01-inventory/.status",
+		"splunktutorial/assignments/level-01/a01-inventory/screenshots/01.png",
 	} {
-		logOut, err := exec.Command("git", "-C", tc.remote, "log", "--oneline", "main").CombinedOutput()
-		if err != nil || !strings.Contains(string(logOut), "A01: submitted") {
-			t.Errorf("remote %s log = %q, err = %v", tc.remote, logOut, err)
+		if _, err := os.Stat(filepath.Join(portfolio, filepath.FromSlash(want))); err != nil {
+			t.Errorf("missing %s in portfolio: %v", want, err)
 		}
-		if _, err := os.Stat(filepath.Join(tc.dir, filepath.FromSlash(tc.want))); err != nil {
-			t.Errorf("missing %s in %s: %v", tc.want, tc.dir, err)
+	}
+
+	// The workspace repo commits the assignment brief but never generated
+	// ticket data, even when the temp repo has no .gitignore.
+	logOut, err = exec.Command("git", "-C", workingRemote, "log", "--oneline", "main").CombinedOutput()
+	if err != nil || !strings.Contains(string(logOut), "A01: submitted") {
+		t.Errorf("working remote log = %q, err = %v", logOut, err)
+	}
+	treeOut, err := exec.Command("git", "-C", working, "ls-tree", "-r", "--name-only", "HEAD").CombinedOutput()
+	if err != nil {
+		t.Fatalf("workspace ls-tree: %v", err)
+	}
+	tree := string(treeOut)
+	if !strings.Contains(tree, "tickets/level-01/a01-inventory/assignment.md") {
+		t.Errorf("workspace repo missing assignment brief:\n%s", tree)
+	}
+	for _, unwanted := range []string{
+		"tickets/level-01/a01-inventory/report.md",
+		"tickets/level-01/a01-inventory/A01.spl",
+		"tickets/level-01/a01-inventory/.status",
+		"tickets/level-01/a01-inventory/screenshots/01.png",
+	} {
+		if strings.Contains(tree, unwanted) {
+			t.Errorf("workspace repo tracked generated file %s\n%s", unwanted, tree)
 		}
+	}
+
+	// A later report change syncs the portfolio without creating another
+	// workspace commit.
+	before, err := exec.Command("git", "-C", working, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(ticket, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nUpdated.\n")
+	if warn := a.gitCommitTicket(ticket, "A01: update"); warn != "" {
+		t.Fatalf("second gitCommitTicket: %s", warn)
+	}
+	after, err := exec.Command("git", "-C", working, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Errorf("workspace HEAD changed on generated-only edit: %q -> %q", before, after)
+	}
+	if out, err := exec.Command("git", "-C", portfolioRemote, "log", "--oneline", "main").CombinedOutput(); err != nil || !strings.Contains(string(out), "A01: update") {
+		t.Errorf("portfolio remote did not get update commit: %q, err = %v", out, err)
 	}
 }
 
