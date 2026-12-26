@@ -1,12 +1,10 @@
-package ticketing
+package app
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
-
-	"splunk-ticketing/internal/writeup"
 )
 
 type reportBlock struct {
@@ -240,7 +238,7 @@ func blocksToLegacyMap(blocks []reportBlock) map[string]string {
 			out["obj"] = c
 		case "spl_evidence":
 			// Keep the saved .spl file and legacy SPL field limited to query text.
-			out["spl"] = writeup.ExtractSplQueries(c)
+			out["spl"] = ExtractSplQueries(c)
 			out["evid"] = c
 			out["expl"] = c
 		case "query_explanation":

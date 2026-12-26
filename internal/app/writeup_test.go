@@ -1,4 +1,4 @@
-package writeup
+package app
 
 import (
 	"os"
@@ -52,7 +52,7 @@ func TestQueryExplanationTextKeepsAllSections(t *testing.T) {
 	}
 }
 
-func TestRefreshAllSeparatesAssignmentsAndCTF(t *testing.T) {
+func TestRenderWriteupsSeparatesAssignmentsAndCTF(t *testing.T) {
 	root := t.TempDir()
 	tickets := filepath.Join(root, "tickets")
 	writeFile(t, filepath.Join(root, "docs", "templates", "writeup-intro.md"), "# Assignment Intro\n\nCurated assignment framing.\n")
@@ -178,31 +178,21 @@ Review the 690 events.
 	writeFile(t, filepath.Join(q201Dir, "report.md"), "# PART 2: INVESTIGATION REPORT\n\n## 5. Findings\nOpen work.\n")
 	writeFile(t, filepath.Join(q201Dir, "screenshots", "01.png"), "png")
 
-	cfg := Config{
-		TicketsDir: tickets,
-		RepoRoot:   root,
-		Questions: []QuestionMeta{
-			{Number: "200", Text: "List the users that accessed AWS? Answer guidance: comma separated.", BasePoints: 100, BonusPoints: 5},
-			{Number: "201", Text: "Which S3 bucket held the leaked data?", BasePoints: 100, BonusPoints: 5},
+	application := New(Config{TicketsDir: tickets})
+	application.ctf = &ctfBank{
+		order: []string{"200", "201"},
+		byNum: map[string]*ctfQuestion{
+			"200": {Number: "200", Question: "List the users that accessed AWS? Answer guidance: comma separated.", BasePoints: 100, BonusPoints: 5},
+			"201": {Number: "201", Question: "Which S3 bucket held the leaked data?", BasePoints: 100, BonusPoints: 5},
 		},
+		maxScore: 210,
 	}
+	cfg := application.writeupConfigFor(filepath.Join(root, "docs", "templates"), "", "")
 
-	changed, err := RefreshAll(cfg)
+	a, c, err := renderWriteups(cfg)
 	if err != nil {
-		t.Fatalf("RefreshAll: %v", err)
+		t.Fatalf("renderWriteups: %v", err)
 	}
-	if len(changed) != 2 {
-		t.Fatalf("changed = %v, want both write-ups", changed)
-	}
-	assign, err := os.ReadFile(filepath.Join(root, "docs", "WRITEUP.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctf, err := os.ReadFile(filepath.Join(root, "docs", "CTF_WRITEUP.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, c := string(assign), string(ctf)
 
 	for _, want := range []string{
 		"Curated assignment framing.", "Curated assignment reflection.", markerStart, markerEnd,
@@ -272,11 +262,11 @@ Review the 690 events.
 		}
 	}
 
-	changed, err = RefreshAll(cfg)
+	a2, c2, err := renderWriteups(cfg)
 	if err != nil {
-		t.Fatalf("second RefreshAll: %v", err)
+		t.Fatalf("second renderWriteups: %v", err)
 	}
-	if len(changed) != 0 {
-		t.Fatalf("second RefreshAll should be a no-op, changed = %v", changed)
+	if a2 != a || c2 != c {
+		t.Fatal("renderWriteups should be deterministic")
 	}
 }

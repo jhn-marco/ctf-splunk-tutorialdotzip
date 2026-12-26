@@ -1,11 +1,11 @@
-package ticketing
+package app
 
 import (
 	"os"
 	"path/filepath"
 )
 
-type writeupDoc struct {
+type WriteupDoc struct {
 	Kind    string `json:"kind"`
 	Title   string `json:"title"`
 	File    string `json:"file"`
@@ -24,17 +24,22 @@ var writeupDocSpecs = []struct {
 	{Kind: "ctf", Title: "CTF Write-up", File: "docs/CTF_WRITEUP.md", PortfolioFile: "splunkbotsv3/botsv3-write-up.md"},
 }
 
-func loadWriteupDocs() []writeupDoc {
-	docsDir := resolveWriteupsDir()
-	out := make([]writeupDoc, 0, len(writeupDocSpecs))
+// WriteupDocs loads the generated assignment and CTF write-ups for the viewer.
+func (a *App) WriteupDocs() []WriteupDoc {
+	return a.loadWriteupDocs()
+}
+
+func (a *App) loadWriteupDocs() []WriteupDoc {
+	docsDir := a.resolveWriteupsDir()
+	out := make([]WriteupDoc, 0, len(writeupDocSpecs))
 	for _, spec := range writeupDocSpecs {
-		doc := writeupDoc{Kind: spec.Kind, Title: spec.Title, File: spec.File}
+		doc := WriteupDoc{Kind: spec.Kind, Title: spec.Title, File: spec.File}
 		var candidates []string
 		if docsDir != "" {
 			candidates = append(candidates, filepath.Join(docsDir, filepath.Base(spec.File)))
 		}
-		if portfolioDir != "" && spec.PortfolioFile != "" {
-			candidates = append(candidates, filepath.Join(portfolioDir, filepath.FromSlash(spec.PortfolioFile)))
+		if a.cfg.PortfolioDir != "" && spec.PortfolioFile != "" {
+			candidates = append(candidates, filepath.Join(a.cfg.PortfolioDir, filepath.FromSlash(spec.PortfolioFile)))
 		}
 		for _, path := range candidates {
 			info, err := os.Stat(path)
@@ -58,7 +63,7 @@ func loadWriteupDocs() []writeupDoc {
 // resolveWriteupsDir finds the docs folder that holds the generated write-ups.
 // In the usual repo layout it sits beside tickets/, but the tickets folder may
 // be configured separately from the code repo.
-func resolveWriteupsDir() string {
+func (a *App) resolveWriteupsDir() string {
 	seen := map[string]bool{}
 	try := func(root string) string {
 		if root == "" {
@@ -78,7 +83,7 @@ func resolveWriteupsDir() string {
 		}
 		return ""
 	}
-	if dir := try(ticketsRepo); dir != "" {
+	if dir := try(a.cfg.TicketsRepo); dir != "" {
 		return dir
 	}
 	if dir := try(detectCodeRepoRoot()); dir != "" {

@@ -35,8 +35,8 @@ Every auto-commit action in this app (import, submit, save, screenshot, CTF hint
 cmd/ticketing/        application entrypoint
 cmd/writeup/          one-off write-up regeneration CLI
 cmd/syncportfolio/    one-off portfolio mirror/push CLI
-internal/ticketing/   HTTP API, report parser, Git automation, CTF engine + tests
-internal/writeup/     auto-generates docs write-ups from tickets and CTF progress
+internal/app/         ticket/CTF file storage, reports, write-ups, Git + portfolio sync
+internal/server/      HTTP API, embedded asset serving, localhost/CSRF guard
 web/                  embedded single-page UI (index.html + assets/)
 docs/                 generated write-ups, templates, architecture notes
 samples/ctf/          synthetic, publish-safe demo question bank

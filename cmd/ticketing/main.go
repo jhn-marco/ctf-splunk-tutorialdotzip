@@ -3,11 +3,11 @@ package main
 import (
 	"log"
 
-	"splunk-ticketing/internal/ticketing"
+	"splunk-ticketing/internal/server"
 )
 
 func main() {
-	if err := ticketing.Run(); err != nil {
+	if err := server.Run(); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -1,4 +1,4 @@
-package ticketing
+package server
 
 import (
 	"encoding/json"
@@ -6,12 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"splunk-ticketing/internal/app"
 )
 
 func TestWriteupsAPI(t *testing.T) {
-	oldRepo := ticketsRepo
-	defer func() { ticketsRepo = oldRepo }()
-
 	root := t.TempDir()
 	docs := filepath.Join(root, "docs")
 	if err := os.MkdirAll(docs, 0o755); err != nil {
@@ -20,16 +19,16 @@ func TestWriteupsAPI(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(docs, "WRITEUP.md"), []byte("# Assignment Write-up\n\nBody."), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ticketsRepo = root
+	s := &Server{app: app.New(app.Config{TicketsDir: t.TempDir(), TicketsRepo: root})}
 
 	req := httptest.NewRequest("GET", "/api/writeups", nil)
 	rec := httptest.NewRecorder()
-	api(rec, req)
+	s.api(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	var resp struct {
-		Docs []writeupDoc `json:"docs"`
+		Docs []app.WriteupDoc `json:"docs"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
@@ -37,7 +36,7 @@ func TestWriteupsAPI(t *testing.T) {
 	if len(resp.Docs) != 2 {
 		t.Fatalf("docs = %d, want 2", len(resp.Docs))
 	}
-	byKind := map[string]writeupDoc{}
+	byKind := map[string]app.WriteupDoc{}
 	for _, d := range resp.Docs {
 		byKind[d.Kind] = d
 	}

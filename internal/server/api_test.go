@@ -1,67 +1,19 @@
-package ticketing
+package server
 
 import (
 	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-func TestEmptyReportParsesAsNoBlocks(t *testing.T) {
-	rendered := render(nil)
-	blocks := parseReportBlocks(rendered)
-	if len(blocks) != 0 {
-		t.Fatalf("empty template parsed into %d blocks: %+v", len(blocks), blocks)
-	}
-	if hasRealReportContent(blocks) {
-		t.Fatal("empty template should not count as real report content")
-	}
-	// Older empty templates may still contain the placeholder comment.
-	if got := parseReportBlocks("# PART 2: INVESTIGATION REPORT\n\n<!-- No report content yet -->\n"); len(got) != 0 {
-		t.Fatalf("placeholder comment parsed into blocks: %+v", got)
-	}
-}
-
-func TestBlockReportRoundTrip(t *testing.T) {
-	blocks := []reportBlock{
-		{Type: "objective", Heading: "Investigation Objective", Content: "Find suspicious logins."},
-		{Type: "spl_evidence", Heading: "SPL Queries & Evidence", Content: "--- Query 1 ---\n```spl\nindex=main | head 1\n```\n\n### Query Explanation\nShow one event.\n\n### Evidence\n![screenshot 01.png](screenshots/01.png)\n\n--- Query 2 ---\n```spl\nindex=main | stats count\n```\n\n### Query Explanation\nCount events.\n\n### Evidence"},
-		{Type: "custom", Heading: "Additional Notes", Content: "Custom **markdown**."},
-		{Type: "verdict", Heading: "Verdict", Content: "### Verdict\nTrue Positive\n\n### Explanation\nConfirmed."},
-		{Type: "recommendations", Heading: "Recommendations", Content: "Review the account."},
-	}
-	rendered := renderReportBlocks(blocks)
-	parsed := parseReportBlocks(rendered)
-	if len(parsed) != len(blocks) {
-		t.Fatalf("parsed %d blocks, want %d:\n%s", len(parsed), len(blocks), rendered)
-	}
-	for i, want := range blocks {
-		if parsed[i].Type != want.Type || parsed[i].Heading != want.Heading {
-			t.Fatalf("block %d = %s/%s, want %s/%s", i, parsed[i].Type, parsed[i].Heading, want.Type, want.Heading)
-		}
-		if !strings.Contains(parsed[i].Content, strings.TrimSpace(strings.Split(want.Content, "\n")[0])) {
-			t.Fatalf("block %d content lost:\n%s", i, parsed[i].Content)
-		}
-	}
-	if !hasRealReportContent(parsed) {
-		t.Fatal("round-tripped report should have real content")
-	}
-}
-
 func TestImportStartsOpenWithNoReportBlocks(t *testing.T) {
-	oldDir, oldRepo := ticketsDir, ticketsRepo
-	defer func() { ticketsDir, ticketsRepo = oldDir, oldRepo }()
-	ticketsDir = t.TempDir()
-	ticketsRepo = ""
-
+	tickets := t.TempDir()
+	s := newTestServer(t, tickets, "")
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		rec := httptest.NewRecorder()
-		api(rec, req)
-		return rec
+		return callAPI(s, method, path, body)
 	}
 	brief := "# PART 1: ASSIGNMENT\n\n| Field | Details |\n|---|---|\n| Assignment ID | `T01` |\n| Title | `Test Assignment` |\n| Level | `1 - SPL Fundamentals` |\n| Category | `Testing` |\n| Query File | `test.spl` |\n"
 	rec := call("POST", "/api/import", brief)
@@ -78,9 +30,18 @@ func TestImportStartsOpenWithNoReportBlocks(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("ticket status %d: %s", rec.Code, rec.Body.String())
 	}
+	type block struct {
+		Type    string `json:"type"`
+		Heading string `json:"heading"`
+		Content string `json:"content"`
+	}
+	type ticketStatus struct {
+		Status    string `json:"status"`
+		Submitted string `json:"submitted"`
+	}
 	var ticket struct {
-		Blocks []reportBlock `json:"blocks"`
-		Status status        `json:"status"`
+		Blocks []block      `json:"blocks"`
+		Status ticketStatus `json:"status"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &ticket); err != nil {
 		t.Fatal(err)
@@ -94,7 +55,7 @@ func TestImportStartsOpenWithNoReportBlocks(t *testing.T) {
 
 	// Saving blocks through /api/save round-trips structured sections.
 	payload, _ := json.Marshal(map[string]any{
-		"blocks": []reportBlock{
+		"blocks": []block{
 			{Type: "objective", Heading: "Investigation Objective", Content: "Test the open report."},
 			{Type: "spl_evidence", Heading: "SPL Queries & Evidence", Content: "```spl\nindex=main | head 1\n```\n\n### Query Explanation\nOne event.\n\n### Evidence\n![screenshot 01.png](screenshots/01.png)"},
 			{Type: "verdict", Heading: "Verdict", Content: "### Verdict\nFalse Positive\n\n### Explanation\nBenign."},
@@ -114,7 +75,7 @@ func TestImportStartsOpenWithNoReportBlocks(t *testing.T) {
 	}
 
 	// The referenced screenshot file must exist before submit.
-	dir, _ := dirOf(imported.Key)
+	dir := filepath.Join(tickets, filepath.FromSlash(imported.Key))
 	if err := os.MkdirAll(filepath.Join(dir, "screenshots"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +99,7 @@ func TestImportStartsOpenWithNoReportBlocks(t *testing.T) {
 	}
 	rec = call("GET", "/api/ticket?key="+imported.Key, "")
 	var reopened struct {
-		Status status `json:"status"`
+		Status ticketStatus `json:"status"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &reopened); err != nil {
 		t.Fatal(err)

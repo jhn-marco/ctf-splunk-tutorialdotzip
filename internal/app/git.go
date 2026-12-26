@@ -1,4 +1,4 @@
-package ticketing
+package app
 
 import (
 	"errors"
@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
-
-	"splunk-ticketing/internal/writeup"
 )
 
 func sanitizeCommitID(id string) string {
@@ -30,75 +28,36 @@ func sanitizeCommitID(id string) string {
 	return s
 }
 
-func relToRepo(absPath string) (string, error) {
-	rel, err := filepath.Rel(ticketsRepo, absPath)
+func (a *App) relToRepo(absPath string) (string, error) {
+	rel, err := filepath.Rel(a.cfg.TicketsRepo, absPath)
 	if err != nil {
 		return "", err
 	}
 	rel = filepath.ToSlash(filepath.Clean(rel))
 	if rel == "." || strings.HasPrefix(rel, "../") || rel == ".." {
-		return "", fmt.Errorf("path %s is outside tickets repo %s", absPath, ticketsRepo)
+		return "", fmt.Errorf("path %s is outside tickets repo %s", absPath, a.cfg.TicketsRepo)
 	}
 	return rel, nil
 }
 
-// publicCTFQuestions exports only non-sensitive question metadata for the
-// generated write-up. Answers and hint text are deliberately excluded.
-func publicCTFQuestions(bank *ctfBank) []writeup.QuestionMeta {
-	if bank == nil {
-		return nil
-	}
-	out := make([]writeup.QuestionMeta, 0, len(bank.order))
-	for _, n := range bank.order {
-		q := bank.byNum[n]
-		out = append(out, writeup.QuestionMeta{
-			Number:      q.Number,
-			Text:        q.Question,
-			BasePoints:  q.BasePoints,
-			BonusPoints: q.BonusPoints,
-		})
-	}
-	return out
-}
-
-// writeupBank returns the CTF bank to use for the generated write-up. It never
-// writes the global ctfContent, so handlers can keep reading it safely.
-func writeupBank() *ctfBank {
-	if ctfContent != nil {
-		return ctfContent
-	}
-	if ctfDir, err := resolveCTFContentDir(); err == nil {
-		if bank, err := loadCTFBank(ctfDir); err == nil {
-			return bank
-		}
-	}
-	return nil
-}
-
 // RefreshWriteup regenerates the public portfolio write-ups from the configured
 // tickets folder and CTF content directory. Used by cmd/writeup.
-func RefreshWriteup() ([]string, error) {
-	dir, err := resolveTicketsDir()
-	if err != nil {
-		return nil, err
-	}
-	ticketsDir = dir
-	resolvePortfolioConfig()
-	if portfolioDir == "" {
+func (a *App) RefreshWriteup() ([]string, error) {
+	if a.cfg.PortfolioDir == "" {
 		return nil, fmt.Errorf("portfolio repo not found (set PORTFOLIO_DIR)")
 	}
-	if err := hydrateTicketsFromPortfolio(); err != nil {
+	if err := a.hydrateTicketsFromPortfolio(); err != nil {
 		return nil, err
 	}
-	tutorialDir := filepath.Join(portfolioDir, "splunktutorial")
-	botsDir := filepath.Join(portfolioDir, "splunkbotsv3")
+	tutorialDir := filepath.Join(a.cfg.PortfolioDir, "splunktutorial")
+	botsDir := filepath.Join(a.cfg.PortfolioDir, "splunkbotsv3")
 	if err := os.MkdirAll(tutorialDir, 0o755); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(botsDir, 0o755); err != nil {
 		return nil, err
 	}
-	if err := writePortfolioWriteups(tutorialDir, botsDir); err != nil {
+	if err := a.writePortfolioWriteups(tutorialDir, botsDir); err != nil {
 		return nil, err
 	}
 	return []string{
@@ -107,35 +66,35 @@ func RefreshWriteup() ([]string, error) {
 	}, nil
 }
 
-func gitCommitTicket(ticketDir, message string) string {
-	if ticketsRepo == "" {
+func (a *App) gitCommitTicket(ticketDir, message string) string {
+	if a.cfg.TicketsRepo == "" {
 		return "git repo not found for the tickets folder"
 	}
-	rel, err := relToRepo(ticketDir)
+	rel, err := a.relToRepo(ticketDir)
 	if err != nil {
 		return "auto-commit skipped: " + err.Error()
 	}
 
-	gitMu.Lock()
-	defer gitMu.Unlock()
+	a.gitMu.Lock()
+	defer a.gitMu.Unlock()
 
 	// The workspace repo tracks only ticket assignment briefs; generated
 	// write-ups are written to the public writeups repo by syncPortfolioLocked.
 	paths := []string{rel}
 
-	addArgs := append([]string{"-C", ticketsRepo, "add", "-A", "--"}, paths...)
+	addArgs := append([]string{"-C", a.cfg.TicketsRepo, "add", "-A", "--"}, paths...)
 	add := exec.Command("git", addArgs...)
 	if out, err := add.CombinedOutput(); err != nil {
 		return "git add failed: " + strings.TrimSpace(string(out)) + " (" + err.Error() + ")"
 	}
 
 	// Skip silently if there is nothing staged for these paths.
-	diffArgs := append([]string{"-C", ticketsRepo, "diff", "--cached", "--quiet", "--"}, paths...)
+	diffArgs := append([]string{"-C", a.cfg.TicketsRepo, "diff", "--cached", "--quiet", "--"}, paths...)
 	diff := exec.Command("git", diffArgs...)
 	if err := diff.Run(); err == nil {
 		// exit 0 => no staged changes in the working repo; still mirror the
 		// current state so a previously failed portfolio sync can recover.
-		return syncPortfolioLocked(message)
+		return a.syncPortfolioLocked(message)
 	} else {
 		// exit 1 means there are staged changes; other errors are real failures.
 		var ee *exec.ExitError
@@ -144,7 +103,7 @@ func gitCommitTicket(ticketDir, message string) string {
 		}
 	}
 
-	commitArgs := append([]string{"-C", ticketsRepo, "commit", "-m", message, "--"}, paths...)
+	commitArgs := append([]string{"-C", a.cfg.TicketsRepo, "commit", "-m", message, "--"}, paths...)
 	commit := exec.Command("git", commitArgs...)
 	if out, err := commit.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))
@@ -154,19 +113,13 @@ func gitCommitTicket(ticketDir, message string) string {
 		return "git commit failed: " + msg
 	}
 	var warnings []string
-	if warn := gitPushAfterCommitLocked(); warn != "" {
+	if warn := gitPushRepoLocked(a.cfg.TicketsRepo); warn != "" {
 		warnings = append(warnings, warn)
 	}
-	if warn := syncPortfolioLocked(message); warn != "" {
+	if warn := a.syncPortfolioLocked(message); warn != "" {
 		warnings = append(warnings, warn)
 	}
 	return strings.Join(warnings, "; ")
-}
-
-// gitPushAfterCommitLocked pushes the current branch once a ticket commit succeeded.
-// The caller must hold gitMu.
-func gitPushAfterCommitLocked() string {
-	return gitPushRepoLocked(ticketsRepo)
 }
 
 // gitPushRepoLocked pushes the current branch of repo. The caller must hold gitMu.
@@ -212,24 +165,4 @@ func hasRemoteOrigin(repo string) bool {
 		}
 	}
 	return false
-}
-
-func ticketCommitID(dir, key string) string {
-	if strings.HasPrefix(key, "ctf/") {
-		return "CTF " + strings.TrimPrefix(key, "ctf/q")
-	}
-	// Prefer the assignment title from assignment/report metadata; fall back to ID then key.
-	if p1, _, ok := loadParts(dir); ok {
-		if m := parseMeta(p1); strings.TrimSpace(m.Title) != "" {
-			return sanitizeCommitID(m.Title)
-		} else if strings.TrimSpace(m.ID) != "" {
-			return sanitizeCommitID(m.ID)
-		}
-	}
-	// fallback: last path segment or key
-	base := filepath.Base(filepath.FromSlash(key))
-	if base == "." || base == "" {
-		base = key
-	}
-	return sanitizeCommitID(base)
 }

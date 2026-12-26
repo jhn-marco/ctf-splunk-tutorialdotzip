@@ -1,4 +1,4 @@
-package ticketing
+package app
 
 import (
 	"bytes"
@@ -7,125 +7,50 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"splunk-ticketing/internal/writeup"
 )
 
-var (
-	portfolioDir         string // absolute path to the public portfolio git repo; empty disables sync
-	portfolioTemplateDir string // absolute path to docs/templates/portfolio
-	tutorialDataSrc      string // absolute path to tutorialdata.zip
-	ctfQuestionsSrc      string // absolute path to ctf_questions.csv (prompts only)
-)
-
-// resolvePortfolioConfig picks up the public storage repo and source assets.
-// PORTFOLIO_DIR defaults to a sibling folder named writeups.
-func resolvePortfolioConfig() {
-	base := detectCodeRepoRoot()
-	if base == "" {
-		if wd, err := os.Getwd(); err == nil {
-			base = wd
-		}
-	}
-	parent := filepath.Dir(base)
-
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("PORTFOLIO_AUTO_SYNC")), "0") ||
-		strings.EqualFold(strings.TrimSpace(os.Getenv("PORTFOLIO_AUTO_SYNC")), "false") {
-		return
-	}
-
-	dir := expandHome(strings.TrimSpace(os.Getenv("PORTFOLIO_DIR")))
-	if dir == "" && base != "" {
-		dir = filepath.Join(parent, "writeups")
-	}
-	if dir != "" {
-		if abs, err := filepath.Abs(dir); err == nil {
-			portfolioDir = abs
-			if root, err := detectRepoRoot(abs); err == nil {
-				portfolioDir = root
-			}
-		}
-	}
-
-	if v := expandHome(strings.TrimSpace(os.Getenv("PORTFOLIO_TEMPLATES"))); v != "" {
-		portfolioTemplateDir = v
-	} else if base != "" {
-		portfolioTemplateDir = filepath.Join(base, "docs", "templates", "portfolio")
-	}
-
-	if v := expandHome(strings.TrimSpace(os.Getenv("TUTORIAL_DATA"))); v != "" {
-		tutorialDataSrc = v
-	} else if v := expandHome(strings.TrimSpace(os.Getenv("SPLUNK_DOCKER_LAB_DIR"))); v != "" {
-		tutorialDataSrc = filepath.Join(v, "tutorialdata.zip")
-	} else if base != "" {
-		tutorialDataSrc = filepath.Join(parent, "splunk-docker-lab", "tutorialdata.zip")
-	}
-
-	if v := expandHome(strings.TrimSpace(os.Getenv("CTF_QUESTIONS_CSV"))); v != "" {
-		ctfQuestionsSrc = v
-	} else if dir, err := resolveCTFContentDir(); err == nil {
-		ctfQuestionsSrc = filepath.Join(dir, "ctf_questions.csv")
-	}
-
-	if portfolioDir != "" {
-		if _, err := os.Stat(portfolioDir); err == nil {
-			log.Printf("Portfolio auto-sync: %s", portfolioDir)
-		} else {
-			log.Printf("Portfolio auto-sync: %s (will be created)", portfolioDir)
-		}
-	}
-}
-
-func expandHome(p string) string {
-	if !strings.HasPrefix(p, "~") {
-		return p
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return p
-	}
-	return filepath.Join(home, strings.TrimPrefix(p, "~"))
-}
-
-// SyncPortfolio mirrors the current investigation data into the public
-// portfolio repo and commits/pushes it. Used to bootstrap or manually resync;
-// the server calls syncPortfolioLocked automatically on every ticket action.
-func SyncPortfolio(message string) (string, error) {
-	dir, err := resolveTicketsDir()
-	if err != nil {
-		return "", err
-	}
-	ticketsDir = dir
-	resolvePortfolioConfig()
-	if portfolioDir == "" {
+// SyncPortfolio mirrors investigation data into the public writeups repo and
+// commits/pushes it. Used by cmd/syncportfolio.
+func (a *App) SyncPortfolio(message string) (string, error) {
+	if a.cfg.PortfolioDir == "" {
 		return "", fmt.Errorf("portfolio repo not found (set PORTFOLIO_DIR)")
 	}
-	if err := hydrateTicketsFromPortfolio(); err != nil {
+	if err := a.hydrateTicketsFromPortfolio(); err != nil {
 		return "", err
 	}
-	gitMu.Lock()
-	defer gitMu.Unlock()
-	return syncPortfolioLocked(message), nil
+	return a.SyncPortfolioNow(message), nil
+}
+
+// SyncPortfolioNow locks and syncs the portfolio without hydrating first.
+func (a *App) SyncPortfolioNow(message string) string {
+	a.gitMu.Lock()
+	defer a.gitMu.Unlock()
+	return a.syncPortfolioLocked(message)
+}
+
+// HydrateFromPortfolio copies missing or older ticket data from the public
+// writeups repo into the local tickets folder.
+func (a *App) HydrateFromPortfolio() error {
+	return a.hydrateTicketsFromPortfolio()
 }
 
 // hydrateTicketsFromPortfolio copies missing or older ticket data from the
 // public writeups repo into the local tickets folder. The workspace repo only
 // tracks assignment.md, so a fresh clone gets reports, SPL, screenshots, and
 // status files from the writeups repo.
-func hydrateTicketsFromPortfolio() error {
-	if portfolioDir == "" || ticketsDir == "" {
+func (a *App) hydrateTicketsFromPortfolio() error {
+	if a.cfg.PortfolioDir == "" || a.cfg.TicketsDir == "" {
 		return nil
 	}
-	if err := hydrateTicketMirror(filepath.Join(portfolioDir, "splunktutorial", "assignments"), ticketsDir, "level-", isAssignmentEvidence); err != nil {
+	if err := hydrateTicketMirror(filepath.Join(a.cfg.PortfolioDir, "splunktutorial", "assignments"), a.cfg.TicketsDir, "level-", isAssignmentEvidence); err != nil {
 		return err
 	}
-	return hydrateTicketMirror(filepath.Join(portfolioDir, "splunkbotsv3", "ctf"), filepath.Join(ticketsDir, "ctf"), "", isCTFEvidence)
+	return hydrateTicketMirror(filepath.Join(a.cfg.PortfolioDir, "splunkbotsv3", "ctf"), filepath.Join(a.cfg.TicketsDir, "ctf"), "", isCTFEvidence)
 }
 
 func hydrateTicketMirror(srcRoot, dstRoot, prefix string, allowed func(string) bool) error {
@@ -181,19 +106,19 @@ func hydrateTicketMirror(srcRoot, dstRoot, prefix string, allowed func(string) b
 // syncPortfolioLocked mirrors investigation data into the public portfolio
 // repo and commits/pushes it. The caller must hold gitMu. Errors are returned
 // as warnings so the primary ticket action is never blocked.
-func syncPortfolioLocked(message string) string {
-	if portfolioDir == "" {
+func (a *App) syncPortfolioLocked(message string) string {
+	if a.cfg.PortfolioDir == "" {
 		return ""
 	}
-	if ticketsDir == "" {
+	if a.cfg.TicketsDir == "" {
 		return "portfolio auto-sync skipped: tickets dir not set"
 	}
-	if err := os.MkdirAll(portfolioDir, 0o755); err != nil {
+	if err := os.MkdirAll(a.cfg.PortfolioDir, 0o755); err != nil {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
 
-	tutorialDir := filepath.Join(portfolioDir, "splunktutorial")
-	botsDir := filepath.Join(portfolioDir, "splunkbotsv3")
+	tutorialDir := filepath.Join(a.cfg.PortfolioDir, "splunktutorial")
+	botsDir := filepath.Join(a.cfg.PortfolioDir, "splunkbotsv3")
 	assignDir := filepath.Join(tutorialDir, "assignments")
 	ctfDir := filepath.Join(botsDir, "ctf")
 	for _, dir := range []string{assignDir, ctfDir} {
@@ -203,30 +128,30 @@ func syncPortfolioLocked(message string) string {
 	}
 
 	var warnings []string
-	if err := mirrorTicketEvidence(ticketsDir, assignDir, "level-", isAssignmentEvidence, isAssignmentPublished); err != nil {
+	if err := mirrorTicketEvidence(a.cfg.TicketsDir, assignDir, "level-", isAssignmentEvidence, isAssignmentPublished); err != nil {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
-	if err := mirrorTicketEvidence(filepath.Join(ticketsDir, "ctf"), ctfDir, "", isCTFEvidence, isCTFSolved); err != nil {
+	if err := mirrorTicketEvidence(filepath.Join(a.cfg.TicketsDir, "ctf"), ctfDir, "", isCTFEvidence, isCTFSolved); err != nil {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
 
-	if err := writePortfolioWriteups(tutorialDir, botsDir); err != nil {
+	if err := a.writePortfolioWriteups(tutorialDir, botsDir); err != nil {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
-	if err := copyPortfolioAssets(tutorialDir, botsDir, &warnings); err != nil {
+	if err := a.copyPortfolioAssets(tutorialDir, botsDir, &warnings); err != nil {
 		return "portfolio auto-sync failed: " + err.Error()
 	}
 
 	// A freshly generated writeups folder may not be a git repo yet. Keep the
 	// generated files and skip commit/push until the folder has its own repo.
-	if root, err := detectRepoRoot(portfolioDir); err != nil || filepath.Clean(root) != filepath.Clean(portfolioDir) {
+	if root, err := detectRepoRoot(a.cfg.PortfolioDir); err != nil || filepath.Clean(root) != filepath.Clean(a.cfg.PortfolioDir) {
 		return strings.Join(warnings, "; ")
 	}
-	add := exec.Command("git", "-C", portfolioDir, "add", "-A")
+	add := exec.Command("git", "-C", a.cfg.PortfolioDir, "add", "-A")
 	if out, err := add.CombinedOutput(); err != nil {
 		return "portfolio git add failed: " + strings.TrimSpace(string(out)) + " (" + err.Error() + ")"
 	}
-	diff := exec.Command("git", "-C", portfolioDir, "diff", "--cached", "--quiet")
+	diff := exec.Command("git", "-C", a.cfg.PortfolioDir, "diff", "--cached", "--quiet")
 	if err := diff.Run(); err == nil {
 		// Nothing changed in the portfolio; skip commit/push.
 		return strings.Join(warnings, "; ")
@@ -236,7 +161,7 @@ func syncPortfolioLocked(message string) string {
 			return "portfolio git diff failed: " + err.Error()
 		}
 	}
-	commit := exec.Command("git", "-C", portfolioDir, "commit", "-m", message)
+	commit := exec.Command("git", "-C", a.cfg.PortfolioDir, "commit", "-m", message)
 	if out, err := commit.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
@@ -244,7 +169,7 @@ func syncPortfolioLocked(message string) string {
 		}
 		return "portfolio git commit failed: " + msg
 	}
-	if warn := gitPushRepoLocked(portfolioDir); warn != "" {
+	if warn := gitPushRepoLocked(a.cfg.PortfolioDir); warn != "" {
 		warnings = append(warnings, "portfolio "+warn)
 	}
 	return strings.Join(warnings, "; ")
@@ -415,15 +340,8 @@ func pruneExtraFiles(root string, keep map[string]bool) error {
 	return nil
 }
 
-func writePortfolioWriteups(tutorialDir, botsDir string) error {
-	assignDoc, ctfDoc, err := writeup.Render(writeup.Config{
-		TicketsDir:           ticketsDir,
-		RepoRoot:             detectCodeRepoRoot(),
-		TemplatesDir:         portfolioTemplateDir,
-		Questions:            publicCTFQuestions(writeupBank()),
-		AssignmentLinkPrefix: "assignments",
-		CTFLinkPrefix:        "ctf",
-	})
+func (a *App) writePortfolioWriteups(tutorialDir, botsDir string) error {
+	assignDoc, ctfDoc, err := renderWriteups(a.writeupConfigFor(a.cfg.PortfolioTemplateDir, "assignments", "ctf"))
 	if err != nil {
 		return err
 	}
@@ -438,17 +356,17 @@ func writePortfolioWriteups(tutorialDir, botsDir string) error {
 	return nil
 }
 
-func copyPortfolioAssets(tutorialDir, botsDir string, warnings *[]string) error {
-	if portfolioTemplateDir != "" {
+func (a *App) copyPortfolioAssets(tutorialDir, botsDir string, warnings *[]string) error {
+	if a.cfg.PortfolioTemplateDir != "" {
 		// Embed the write-ups and all report/brief markdown into index.html so
 		// the viewer works from file:// as well as GitHub Pages (browsers block
 		// fetch() on local files), and report links render in-page.
-		tpl, err := os.ReadFile(filepath.Join(portfolioTemplateDir, "index.html"))
+		tpl, err := os.ReadFile(filepath.Join(a.cfg.PortfolioTemplateDir, "index.html"))
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		if err == nil {
-			docs, err := collectPortfolioMarkdown(portfolioDir)
+			docs, err := collectPortfolioMarkdown(a.cfg.PortfolioDir)
 			if err != nil {
 				return err
 			}
@@ -465,22 +383,22 @@ func copyPortfolioAssets(tutorialDir, botsDir string, warnings *[]string) error 
 				return err
 			}
 			out := strings.Replace(string(tpl), "__PORTFOLIO_WRITEUPS__", string(payload), 1)
-			if err := writeFileIfChanged(filepath.Join(portfolioDir, "index.html"), []byte(out)); err != nil {
+			if err := writeFileIfChanged(filepath.Join(a.cfg.PortfolioDir, "index.html"), []byte(out)); err != nil {
 				return err
 			}
 		}
-		if err := copyFileIfChanged(filepath.Join(portfolioTemplateDir, "README.md"), filepath.Join(portfolioDir, "README.md")); err != nil && !os.IsNotExist(err) {
+		if err := copyFileIfChanged(filepath.Join(a.cfg.PortfolioTemplateDir, "README.md"), filepath.Join(a.cfg.PortfolioDir, "README.md")); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
-	if tutorialDataSrc != "" {
+	if a.cfg.TutorialDataSrc != "" {
 		dst := filepath.Join(tutorialDir, "tutorialdata.zip")
-		if err := copyFileIfChanged(tutorialDataSrc, dst); err != nil && !os.IsNotExist(err) {
+		if err := copyFileIfChanged(a.cfg.TutorialDataSrc, dst); err != nil && !os.IsNotExist(err) {
 			*warnings = append(*warnings, "tutorial dataset not synced: "+err.Error())
 		}
 	}
-	if ctfQuestionsSrc != "" {
-		if err := copyQuestionsCSV(ctfQuestionsSrc, filepath.Join(botsDir, "questions.csv")); err != nil {
+	if a.cfg.CTFQuestionsSrc != "" {
+		if err := copyQuestionsCSV(a.cfg.CTFQuestionsSrc, filepath.Join(botsDir, "questions.csv")); err != nil {
 			*warnings = append(*warnings, "CTF questions not synced: "+err.Error())
 		}
 	}

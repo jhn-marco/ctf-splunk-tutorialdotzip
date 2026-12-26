@@ -7,11 +7,16 @@ import (
 	"fmt"
 	"log"
 
-	"splunk-ticketing/internal/ticketing"
+	"splunk-ticketing/internal/app"
 )
 
 func main() {
-	warn, err := ticketing.SyncPortfolio("sync portfolio")
+	cfg, err := app.LoadConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	a := app.New(cfg)
+	warn, err := a.SyncPortfolio("sync portfolio")
 	if err != nil {
 		log.Fatal(err)
 	}

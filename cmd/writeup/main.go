@@ -8,11 +8,16 @@ import (
 	"log"
 	"strings"
 
-	"splunk-ticketing/internal/ticketing"
+	"splunk-ticketing/internal/app"
 )
 
 func main() {
-	changed, err := ticketing.RefreshWriteup()
+	cfg, err := app.LoadConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	a := app.New(cfg)
+	changed, err := a.RefreshWriteup()
 	if err != nil {
 		log.Fatal(err)
 	}

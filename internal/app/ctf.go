@@ -1,4 +1,4 @@
-package ticketing
+package app
 
 import (
 	"encoding/csv"
@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type ctfHint struct {
@@ -212,24 +213,31 @@ func resolveCTFContentDir() (string, error) {
 
 func ctfKey(n string) string { return "ctf/q" + n }
 
+func (a *App) requireCTF() error {
+	if a.ctf == nil {
+		return httpErr(503, "CTF content not loaded: check CTF_CONTENT_DIR")
+	}
+	return nil
+}
+
 // ctfKeyValid reports whether key names a CTF question that exists in the bank.
-func ctfKeyValid(key string) bool {
+func (a *App) ctfKeyValid(key string) bool {
 	if !strings.HasPrefix(key, "ctf/") {
 		return true
 	}
-	if ctfContent == nil {
+	if a.ctf == nil {
 		return false
 	}
-	_, _, ok := ctfDirOf(ctfContent, strings.TrimPrefix(key, "ctf/q"))
+	_, _, ok := a.ctfDirOf(strings.TrimPrefix(key, "ctf/q"))
 	return ok
 }
 
-func ctfDirOf(bank *ctfBank, n string) (string, string, bool) {
-	if bank == nil || bank.byNum[n] == nil {
+func (a *App) ctfDirOf(n string) (string, string, bool) {
+	if a.ctf == nil || a.ctf.byNum[n] == nil {
 		return "", "", false
 	}
 	key := ctfKey(n)
-	dir, ok := dirOf(key)
+	dir, ok := a.dirOf(key)
 	return dir, key, ok
 }
 
@@ -294,10 +302,13 @@ func ctfQuestionViewOf(q *ctfQuestion, dir string, revealText bool) ctfQuestionV
 	}
 }
 
-func ctfScore(bank *ctfBank) map[string]int {
+func (a *App) ctfScore() map[string]int {
 	earned, solved := 0, 0
-	for _, n := range bank.order {
-		dir, _, ok := ctfDirOf(bank, n)
+	if a.ctf == nil {
+		return map[string]int{"earned": 0, "max": 0, "solved": 0, "total": 0}
+	}
+	for _, n := range a.ctf.order {
+		dir, _, ok := a.ctfDirOf(n)
 		if !ok {
 			continue
 		}
@@ -309,9 +320,9 @@ func ctfScore(bank *ctfBank) map[string]int {
 	}
 	return map[string]int{
 		"earned": earned,
-		"max":    bank.maxScore,
+		"max":    a.ctf.maxScore,
 		"solved": solved,
-		"total":  len(bank.order),
+		"total":  len(a.ctf.order),
 	}
 }
 
@@ -327,4 +338,176 @@ func ctfReportBonus(dir string, maxBonus int) int {
 		return 0
 	}
 	return maxBonus
+}
+
+func ctfPotential(q *ctfQuestion, dir string) int {
+	return q.BasePoints + ctfReportBonus(dir, q.BonusPoints)
+}
+
+// CTFQuestions returns all questions (without unrevealed hint text) and the score.
+func (a *App) CTFQuestions() (map[string]any, error) {
+	if err := a.requireCTF(); err != nil {
+		return nil, err
+	}
+	bank := a.ctf
+	out := make([]ctfQuestionView, 0, len(bank.order))
+	for _, num := range bank.order {
+		dir, _, ok := a.ctfDirOf(num)
+		if !ok {
+			continue
+		}
+		out = append(out, ctfQuestionViewOf(bank.byNum[num], dir, false))
+	}
+	return map[string]any{"questions": out, "score": a.ctfScore()}, nil
+}
+
+// CTFQuestion returns one question with revealed hint text, bonus prompt, and report.
+func (a *App) CTFQuestion(n string) (map[string]any, error) {
+	if err := a.requireCTF(); err != nil {
+		return nil, err
+	}
+	if n == "" || a.ctf.byNum[n] == nil {
+		return nil, httpErr(404, "question not found")
+	}
+	dir, key, ok := a.ctfDirOf(n)
+	if !ok {
+		return nil, httpErr(404, "question not found")
+	}
+	q := a.ctf.byNum[n]
+	v := ctfQuestionViewOf(q, dir, true)
+	_, p1, blocks, _ := a.loadFull(key)
+	return map[string]any{
+		"question":    v,
+		"bonusPrompt": q.BonusInstruct,
+		"part1":       p1,
+		"blocks":      blocks,
+		"data":        blocksToLegacyMap(blocks),
+	}, nil
+}
+
+// CTFHint reveals the next free hint for a question.
+func (a *App) CTFHint(n string) (map[string]any, error) {
+	if err := a.requireCTF(); err != nil {
+		return nil, err
+	}
+	if n == "" || a.ctf.byNum[n] == nil {
+		return nil, httpErr(404, "question not found")
+	}
+	dir, _, ok := a.ctfDirOf(n)
+	if !ok {
+		return nil, httpErr(404, "question not found")
+	}
+	q := a.ctf.byNum[n]
+	p := readCTFProgress(dir, n)
+	if p.SolvedAt != "" {
+		return nil, httpErr(409, "question is already solved")
+	}
+	if p.HintsUsed >= len(q.Hints) {
+		return nil, httpErr(400, "no hints remaining for this question")
+	}
+	h := q.Hints[p.HintsUsed]
+	if err := ensureCTFDir(dir); err != nil {
+		return nil, httpErr(500, "could not create question folder")
+	}
+	p.HintsUsed++
+	if err := writeCTFProgress(dir, p); err != nil {
+		return nil, httpErr(500, "could not save hint state")
+	}
+	resp := map[string]any{
+		"number":    h.Number,
+		"hint":      h.Text,
+		"hintsUsed": p.HintsUsed,
+		"potential": ctfPotential(q, dir),
+		"hintsLeft": len(q.Hints) - p.HintsUsed,
+		"question":  ctfQuestionViewOf(q, dir, true),
+	}
+	if warn := a.gitCommitTicket(dir, fmt.Sprintf("CTF %s: hint %d", n, h.Number)); warn != "" {
+		resp["git_warning"] = warn
+	}
+	return resp, nil
+}
+
+// CTFSubmitFlag checks a flag and records solved progress when correct.
+// A wrong flag returns {"correct": false} with no error.
+func (a *App) CTFSubmitFlag(n, flag string) (map[string]any, error) {
+	if err := a.requireCTF(); err != nil {
+		return nil, err
+	}
+	if n == "" || a.ctf.byNum[n] == nil {
+		return nil, httpErr(404, "question not found")
+	}
+	dir, _, ok := a.ctfDirOf(n)
+	if !ok {
+		return nil, httpErr(404, "question not found")
+	}
+	q := a.ctf.byNum[n]
+	p := readCTFProgress(dir, n)
+	if p.SolvedAt != "" {
+		return nil, httpErr(409, "question is already solved")
+	}
+	if strings.TrimSpace(flag) != q.Answer {
+		return map[string]any{"correct": false}, nil
+	}
+	if err := ensureCTFDir(dir); err != nil {
+		return nil, httpErr(500, "could not create question folder")
+	}
+	solved := time.Now().Format("2006-01-02")
+	bonus := ctfReportBonus(dir, q.BonusPoints)
+	points := ctfPotential(q, dir)
+	p.SolvedAt = solved
+	p.Bonus = bonus
+	p.Points = points
+	if err := writeCTFProgress(dir, p); err != nil {
+		return nil, httpErr(500, "could not save progress")
+	}
+	if err := writeStatus(dir, status{Status: "closed", Submitted: solved}); err != nil {
+		return nil, httpErr(500, "could not save status")
+	}
+	resp := map[string]any{
+		"correct":    true,
+		"points":     points,
+		"basePoints": q.BasePoints,
+		"bonus":      bonus,
+		"maxBonus":   q.BonusPoints,
+		"solvedAt":   solved,
+		"score":      a.ctfScore(),
+		"question":   ctfQuestionViewOf(q, dir, true),
+	}
+	if warn := a.gitCommitTicket(dir, fmt.Sprintf("CTF %s: solved (+%d pts)", n, points)); warn != "" {
+		resp["git_warning"] = warn
+	}
+	return resp, nil
+}
+
+// CTFReset clears all progress and files for a question.
+func (a *App) CTFReset(n string) (map[string]any, error) {
+	if err := a.requireCTF(); err != nil {
+		return nil, err
+	}
+	if n == "" || a.ctf.byNum[n] == nil {
+		return nil, httpErr(404, "question not found")
+	}
+	dir, _, ok := a.ctfDirOf(n)
+	if !ok {
+		return nil, httpErr(404, "question not found")
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return nil, httpErr(500, "could not reset question folder")
+	}
+	if err := ensureCTFDir(dir); err != nil {
+		return nil, httpErr(500, "could not recreate question folder")
+	}
+	if err := writeStatus(dir, status{Status: "open"}); err != nil {
+		return nil, httpErr(500, "could not reset status")
+	}
+	q := a.ctf.byNum[n]
+	resp := map[string]any{
+		"ok":       true,
+		"question": ctfQuestionViewOf(q, dir, true),
+		"score":    a.ctfScore(),
+	}
+	if warn := a.gitCommitTicket(dir, fmt.Sprintf("CTF %s: reset", n)); warn != "" {
+		resp["git_warning"] = warn
+	}
+	return resp, nil
 }

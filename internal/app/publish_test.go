@@ -1,4 +1,4 @@
-package ticketing
+package app
 
 import (
 	"os"
@@ -19,15 +19,6 @@ func gitCmd(t *testing.T, dir string, args ...string) {
 }
 
 func TestPortfolioAutoSync(t *testing.T) {
-	old := struct {
-		ticketsDir, ticketsRepo, portfolioDir, templateDir, tutorialData, questionsCSV string
-		ctfContent                                                                     *ctfBank
-	}{ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir, tutorialDataSrc, ctfQuestionsSrc, ctfContent}
-	defer func() {
-		ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir = old.ticketsDir, old.ticketsRepo, old.portfolioDir, old.templateDir
-		tutorialDataSrc, ctfQuestionsSrc, ctfContent = old.tutorialData, old.questionsCSV, old.ctfContent
-	}()
-
 	root := t.TempDir()
 	tickets := filepath.Join(root, "tickets")
 	q1 := filepath.Join(tickets, "level-01", "a01-inventory")
@@ -76,13 +67,16 @@ func TestPortfolioAutoSync(t *testing.T) {
 	gitCmd(t, portfolio, "add", "README.md")
 	gitCmd(t, portfolio, "commit", "-m", "init")
 
-	ticketsDir, ticketsRepo = tickets, ""
-	portfolioDir = portfolio
-	portfolioTemplateDir = repoPath("docs", "templates", "portfolio")
-	tutorialDataSrc, ctfQuestionsSrc = dataSrc, questionsSrc
-	ctfContent = testCTFBank(t)
+	a := New(Config{
+		TicketsDir:           tickets,
+		PortfolioDir:         portfolio,
+		PortfolioTemplateDir: repoPath("docs", "templates", "portfolio"),
+		TutorialDataSrc:      dataSrc,
+		CTFQuestionsSrc:      questionsSrc,
+	})
+	a.ctf = testCTFBank(t)
 
-	if warn := syncPortfolioLocked("A01: imported"); warn != "" {
+	if warn := a.syncPortfolioLocked("A01: imported"); warn != "" {
 		t.Fatalf("syncPortfolioLocked: %s", warn)
 	}
 
@@ -155,7 +149,7 @@ func TestPortfolioAutoSync(t *testing.T) {
 	if err := os.Remove(filepath.Join(q1, "screenshots", "01.png")); err != nil {
 		t.Fatal(err)
 	}
-	if warn := syncPortfolioLocked("A01: remove screenshot"); warn != "" {
+	if warn := a.syncPortfolioLocked("A01: remove screenshot"); warn != "" {
 		t.Fatalf("second sync: %s", warn)
 	}
 	if _, err := os.Stat(filepath.Join(portfolio, "splunktutorial", "assignments", "level-01", "a01-inventory", "screenshots", "01.png")); !os.IsNotExist(err) {
@@ -164,15 +158,6 @@ func TestPortfolioAutoSync(t *testing.T) {
 }
 
 func TestGitCommitTicketPushesBothRepos(t *testing.T) {
-	old := struct {
-		ticketsDir, ticketsRepo, portfolioDir, templateDir, tutorialData, questionsCSV string
-		ctfContent                                                                     *ctfBank
-	}{ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir, tutorialDataSrc, ctfQuestionsSrc, ctfContent}
-	defer func() {
-		ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir = old.ticketsDir, old.ticketsRepo, old.portfolioDir, old.templateDir
-		tutorialDataSrc, ctfQuestionsSrc, ctfContent = old.tutorialData, old.questionsCSV, old.ctfContent
-	}()
-
 	root := t.TempDir()
 	working := filepath.Join(root, "workspace")
 	portfolio := filepath.Join(root, "writeups")
@@ -197,15 +182,17 @@ func TestGitCommitTicketPushesBothRepos(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "tutorialdata.zip"), "zip")
 	writeTestFile(t, filepath.Join(root, "ctf_questions.csv"), "_key,Number,Question\n,1,Prompt\n")
 
-	ticketsDir = filepath.Join(working, "tickets")
-	ticketsRepo = working
-	portfolioDir = portfolio
-	portfolioTemplateDir = repoPath("docs", "templates", "portfolio")
-	tutorialDataSrc = filepath.Join(root, "tutorialdata.zip")
-	ctfQuestionsSrc = filepath.Join(root, "ctf_questions.csv")
-	ctfContent = testCTFBank(t)
+	a := New(Config{
+		TicketsDir:           filepath.Join(working, "tickets"),
+		TicketsRepo:          working,
+		PortfolioDir:         portfolio,
+		PortfolioTemplateDir: repoPath("docs", "templates", "portfolio"),
+		TutorialDataSrc:      filepath.Join(root, "tutorialdata.zip"),
+		CTFQuestionsSrc:      filepath.Join(root, "ctf_questions.csv"),
+	})
+	a.ctf = testCTFBank(t)
 
-	if warn := gitCommitTicket(ticket, "A01: submitted"); warn != "" {
+	if warn := a.gitCommitTicket(ticket, "A01: submitted"); warn != "" {
 		t.Fatalf("gitCommitTicket: %s", warn)
 	}
 	for _, tc := range []struct{ remote, dir, want string }{
@@ -223,15 +210,6 @@ func TestGitCommitTicketPushesBothRepos(t *testing.T) {
 }
 
 func TestPortfolioAutoCreatesFolder(t *testing.T) {
-	old := struct {
-		ticketsDir, ticketsRepo, portfolioDir, templateDir, tutorialData, questionsCSV string
-		ctfContent                                                                     *ctfBank
-	}{ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir, tutorialDataSrc, ctfQuestionsSrc, ctfContent}
-	defer func() {
-		ticketsDir, ticketsRepo, portfolioDir, portfolioTemplateDir = old.ticketsDir, old.ticketsRepo, old.portfolioDir, old.templateDir
-		tutorialDataSrc, ctfQuestionsSrc, ctfContent = old.tutorialData, old.questionsCSV, old.ctfContent
-	}()
-
 	root := t.TempDir()
 	tickets := filepath.Join(root, "tickets")
 	ticket := filepath.Join(tickets, "level-01", "a01-inventory")
@@ -242,14 +220,16 @@ func TestPortfolioAutoCreatesFolder(t *testing.T) {
 	writeTestFile(t, filepath.Join(ticket, ".status"), `{"status":"closed"}`)
 
 	portfolio := filepath.Join(root, "new-writeups")
-	ticketsDir, ticketsRepo = tickets, ""
-	portfolioDir = portfolio
-	portfolioTemplateDir = repoPath("docs", "templates", "portfolio")
-	// A missing tutorial dataset is optional and must not produce a warning.
-	tutorialDataSrc, ctfQuestionsSrc = filepath.Join(root, "missing-tutorialdata.zip"), ""
-	ctfContent = testCTFBank(t)
+	a := New(Config{
+		TicketsDir:           tickets,
+		PortfolioDir:         portfolio,
+		PortfolioTemplateDir: repoPath("docs", "templates", "portfolio"),
+		// A missing tutorial dataset is optional and must not produce a warning.
+		TutorialDataSrc: filepath.Join(root, "missing-tutorialdata.zip"),
+	})
+	a.ctf = testCTFBank(t)
 
-	if warn := syncPortfolioLocked("first run"); warn != "" {
+	if warn := a.syncPortfolioLocked("first run"); warn != "" {
 		t.Fatalf("syncPortfolioLocked: %s", warn)
 	}
 	for _, rel := range []string{
@@ -267,9 +247,6 @@ func TestPortfolioAutoCreatesFolder(t *testing.T) {
 }
 
 func TestHydrateTicketsFromPortfolio(t *testing.T) {
-	oldTickets, oldPortfolio := ticketsDir, portfolioDir
-	defer func() { ticketsDir, portfolioDir = oldTickets, oldPortfolio }()
-
 	root := t.TempDir()
 	tickets := filepath.Join(root, "tickets")
 	portfolio := filepath.Join(root, "writeups")
@@ -282,8 +259,8 @@ func TestHydrateTicketsFromPortfolio(t *testing.T) {
 	writeTestFile(t, filepath.Join(portfolio, "splunkbotsv3", "ctf", "q200", ".ctf"), `{"number":"200","hintsUsed":1}`)
 	writeTestFile(t, filepath.Join(portfolio, "splunkbotsv3", "ctf", "q200", ".status"), `{"status":"open"}`)
 
-	ticketsDir, portfolioDir = tickets, portfolio
-	if err := hydrateTicketsFromPortfolio(); err != nil {
+	a := New(Config{TicketsDir: tickets, PortfolioDir: portfolio})
+	if err := a.hydrateTicketsFromPortfolio(); err != nil {
 		t.Fatalf("hydrateTicketsFromPortfolio: %v", err)
 	}
 	for _, rel := range []string{
@@ -312,15 +289,5 @@ func TestCopyQuestionsCSVRRefusesSensitiveColumns(t *testing.T) {
 	}
 	if _, err := os.Stat(dst); !os.IsNotExist(err) {
 		t.Fatal("sensitive CSV was written")
-	}
-}
-
-func writeTestFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
 	}
 }
