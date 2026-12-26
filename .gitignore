@@ -1,3 +1,10 @@
+# Generated ticket data must never be committed/pushed.
+screenshots/
+.status
+*.spl
+report.md
+.ctf
+
 # Real BOTSv3 content contains flags and plaintext scenario credentials.
 # Keep it local; use samples/ctf for the public demo bank.
 botsv3content/
