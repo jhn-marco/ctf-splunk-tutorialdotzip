@@ -18,9 +18,26 @@ func repoPath(parts ...string) string {
 	return filepath.Join(p...)
 }
 
-func sampleCTFDir(t *testing.T) string {
+func testCTFDir(t *testing.T) string {
 	t.Helper()
-	return repoPath("samples", "ctf")
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "ctf_questions.csv"), "_key,AdditionalBonusInstructions,AdditionalBonusPoints,BasePoints,EndTime,Number,Question,StartTime\n"+
+		",Paste SPL,5,100,0,1,\"What is the name of the SIEM platform in this demo dataset? Answer guidance: hyphenated lowercase word.\",0\n"+
+		",Paste SPL,5,100,0,100,\"How many failed login events are in the demo dataset? Answer guidance: a single integer.\",0\n"+
+		",Paste SPL,5,100,0,200,\"List the two demo usernames that accessed the analytics service. Answer guidance: comma separated without spaces, in alphabetical order.\",0\n"+
+		",Paste SPL,5,100,0,300,\"Which sourcetype contains audit events in the demo data? Answer guidance: lowercase with a colon.\",0\n")
+	writeTestFile(t, filepath.Join(dir, "ctf_answers.csv"), "_key,Answer,Number\n,demo-siem,1\n,42,100\n,\"ademo,bdemo\",200\n,aws:demoaudit,300\n")
+	writeTestFile(t, filepath.Join(dir, "ctf_hints.csv"), "_key,Hint,HintCost,HintNumber,Number\n"+
+		",Start by listing the distinct sourcetypes in the index.,10,1,1\n"+
+		",Look at the sourcetype named demo:siem.,25,2,1\n"+
+		",The platform name begins with the letter d.,40,3,1\n"+
+		",Search for events where action=failure.,10,1,100\n"+
+		",Count the matching events with stats count.,25,2,100\n"+
+		",The answer is a two-digit number.,40,3,100\n"+
+		",Use sourcetype=demo:auth as the base search.,10,1,200\n"+
+		",Look at the values of the user field for analytics access.,25,2,200\n"+
+		",Search sourcetype=aws:demoaudit.,10,1,300\n")
+	return dir
 }
 
 func newTestServer(t *testing.T, ticketsDir, ctfDir string) *Server {

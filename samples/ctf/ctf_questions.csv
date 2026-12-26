@@ -1,5 +1,0 @@
-_key,AdditionalBonusInstructions,AdditionalBonusPoints,BasePoints,EndTime,Number,Question,StartTime
-,"After answering a question correctly, paste your SPL search or describe the technique you used to earn the 5-point bonus.",5,100,0,1,"What is the name of the SIEM platform in this demo dataset? Answer guidance: hyphenated lowercase word.",0
-,"After answering a question correctly, paste your SPL search or describe the technique you used to earn the 5-point bonus.",5,100,0,100,"How many failed login events are in the demo dataset? Answer guidance: a single integer.",0
-,"After answering a question correctly, paste your SPL search or describe the technique you used to earn the 5-point bonus.",5,100,0,200,"List the two demo usernames that accessed the analytics service. Answer guidance: comma separated without spaces, in alphabetical order.",0
-,"After answering a question correctly, paste your SPL search or describe the technique you used to earn the 5-point bonus.",5,100,0,300,"Which sourcetype contains audit events in the demo data? Answer guidance: lowercase with a colon.",0

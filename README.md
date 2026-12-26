@@ -40,7 +40,7 @@ internal/server/      HTTP API, embedded asset serving, localhost/CSRF guard
 web/                  embedded single-page UI (index.html + assets/)
 docs/                 generated write-ups, templates, architecture notes
 ctf/                  BOTSv3 CTF question, answer, and hint CSVs (default bank)
-samples/ctf/          synthetic, publish-safe demo question bank for tests/demos
+data/                 example assignment brief markdown
 tickets/              investigation tickets (level-01..05) and CTF progress (ctf/)
 ```
 
@@ -61,7 +61,7 @@ Then open `http://127.0.0.1:8080`. Environment variables:
 - `PORTFOLIO_DIR` — public portfolio repo (default `../writeups`, created automatically at startup if missing); disable with `PORTFOLIO_AUTO_SYNC=0`
 - `PORTFOLIO_TEMPLATES`, `TUTORIAL_DATA`, `CTF_QUESTIONS_CSV` — override portfolio viewer/README template dir, `tutorialdata.zip`, and `ctf_questions.csv` sources
 
-The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `ctf/` (BOTSv3 question/answer/hint CSVs), legacy `botsv3content/`, or falls back to `samples/ctf/` (small synthetic bank with fake flags for demos and tests).
+The app loads CTF content from `CTF_CONTENT_DIR` if set, otherwise `ctf/` (BOTSv3 question/answer/hint CSVs) or legacy `botsv3content/`.
 
 ### Docker
 
@@ -108,7 +108,7 @@ They are derived from current state (no answers/hint text). Edit framing in `doc
 
 ## Security
 
-`ctf/` contains the real BOTSv3 question bank: `ctf_answers.csv` contains flags and scenario answers, and `ctf_hints.csv` contains hints. Keep this repository private and do not publish `ctf/ctf_answers.csv` or `ctf/ctf_hints.csv`. The legacy `botsv3content/` folder remains excluded by `.gitignore`; `samples/ctf/` provides safe synthetic demo data with fake flags for tests and public demos.
+`ctf/` contains the real BOTSv3 question bank: `ctf_answers.csv` contains flags and scenario answers, and `ctf_hints.csv` contains hints. Keep this repository private and do not publish `ctf/ctf_answers.csv` or `ctf/ctf_hints.csv`. The legacy `botsv3content/` folder remains excluded by `.gitignore`. Tests create temporary synthetic CTF fixtures.
 
 ## Tests
 

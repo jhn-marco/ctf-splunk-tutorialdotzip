@@ -17,7 +17,7 @@ COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 COPY --from=build /src/.gitignore ./
 COPY --from=build /src/docs/templates ./docs/templates
-COPY --from=build /src/samples ./samples
+COPY --from=build /src/data ./data
 COPY --from=build /src/ctf ./ctf
 COPY --from=build /src/tickets ./tickets
 RUN mkdir -p /writeups && chown -R app:app /app /writeups

@@ -5,8 +5,7 @@ screenshots/
 report.md
 .ctf
 
-# Real BOTSv3 content contains flags and plaintext scenario credentials.
-# Keep it local; use samples/ctf for the public demo bank.
+# Legacy local BOTSv3 content folder; the canonical bank lives in ctf/.
 botsv3content/
 
 # Only assignment briefs are tracked in the workspace repo. All other ticket

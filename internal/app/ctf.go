@@ -194,12 +194,11 @@ func resolveCTFContentDir() (string, error) {
 		}
 		candidates = append(candidates, v)
 	} else {
-		candidates = append(candidates, "ctf", "botsv3content", "samples/ctf")
+		candidates = append(candidates, "ctf", "botsv3content")
 		if root := detectCodeRepoRoot(); root != "" {
 			candidates = append(candidates,
 				filepath.Join(root, "ctf"),
-				filepath.Join(root, "botsv3content"),
-				filepath.Join(root, "samples", "ctf"))
+				filepath.Join(root, "botsv3content"))
 		}
 	}
 	for _, c := range candidates {

@@ -7,7 +7,7 @@ The CTF mode is built into the same zero-dependency Go binary as the assignment 
 - **Optional report, earned bonus.** A correct flag solves a question without a written report; the 5-point bonus requires an SPL query or technique description in the saved report, so no empty `report.md` is ever created or committed.
 - **Git-backed progress.** Each hint reveal, solve, report save, screenshot, or reset commits and pushes the question folder together with these generated write-ups.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and [WRITEUP.md](WRITEUP.md) for the assignment track. The real BOTSv3 answer key is stored in `ctf/` for local server-side grading and is never mirrored into the published write-ups; `samples/ctf/` provides synthetic demo data for tests.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and [WRITEUP.md](WRITEUP.md) for the assignment track. The real BOTSv3 answer key is stored in `ctf/` for local server-side grading and is never mirrored into the published write-ups.
 
 ## Run locally
 

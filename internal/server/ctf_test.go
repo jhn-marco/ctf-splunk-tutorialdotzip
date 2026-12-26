@@ -13,7 +13,7 @@ import (
 )
 
 func TestCTFLifeCycle(t *testing.T) {
-	s := newTestServer(t, t.TempDir(), sampleCTFDir(t))
+	s := newTestServer(t, t.TempDir(), testCTFDir(t))
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		return callAPI(s, method, path, body)
@@ -106,7 +106,7 @@ func TestCTFLifeCycle(t *testing.T) {
 }
 
 func TestCTFHintsAreFree(t *testing.T) {
-	s := newTestServer(t, t.TempDir(), sampleCTFDir(t))
+	s := newTestServer(t, t.TempDir(), testCTFDir(t))
 	metas, _ := questionsAndScore(t, s)
 	numbers := make([]string, 0, len(metas))
 	for n := range metas {
@@ -150,7 +150,7 @@ func TestCTFHintsAreFree(t *testing.T) {
 }
 
 func TestExactFlagForEveryQuestion(t *testing.T) {
-	dir := sampleCTFDir(t)
+	dir := testCTFDir(t)
 	if real := repoPath("botsv3content"); func() bool { _, err := os.Stat(real); return err == nil }() {
 		dir = real
 	}
@@ -180,7 +180,7 @@ func TestExactFlagForEveryQuestion(t *testing.T) {
 }
 
 func TestCTFOptionalReportBonus(t *testing.T) {
-	s := newTestServer(t, t.TempDir(), sampleCTFDir(t))
+	s := newTestServer(t, t.TempDir(), testCTFDir(t))
 	metas, _ := questionsAndScore(t, s)
 	tickets := s.app.Config().TicketsDir
 	call := func(method, path, body string) *httptest.ResponseRecorder {
@@ -192,7 +192,7 @@ func TestCTFOptionalReportBonus(t *testing.T) {
 		Bonus  int `json:"bonus"`
 	} {
 		t.Helper()
-		payload, _ := json.Marshal(map[string]string{"flag": readAnswersCSV(t, sampleCTFDir(t))[n]})
+		payload, _ := json.Marshal(map[string]string{"flag": readAnswersCSV(t, testCTFDir(t))[n]})
 		rec := call("POST", "/api/ctf/flag?n="+n, string(payload))
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"correct":true`) {
 			t.Fatalf("flag q%s: %d %s", n, rec.Code, rec.Body.String())
@@ -264,7 +264,7 @@ func TestCTFOptionalReportBonus(t *testing.T) {
 }
 
 func TestCTFReset(t *testing.T) {
-	s := newTestServer(t, t.TempDir(), sampleCTFDir(t))
+	s := newTestServer(t, t.TempDir(), testCTFDir(t))
 	metas, _ := questionsAndScore(t, s)
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
