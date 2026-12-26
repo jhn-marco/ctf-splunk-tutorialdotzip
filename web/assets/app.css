@@ -68,6 +68,14 @@ code,pre,.mono{font-family:var(--mono)}
   border-color:#8FB2CF;
 }
 .btn:disabled{opacity:.55;cursor:default}
+.btn.is-loading{pointer-events:none}
+.btn-spinner{
+  width:12px;height:12px;flex-shrink:0;
+  border:2px solid currentColor;border-right-color:transparent;
+  border-radius:50%;opacity:.75;
+  animation:btn-spin .65s linear infinite;
+}
+@keyframes btn-spin{to{transform:rotate(360deg)}}
 .btn-primary{background:var(--blue);border-color:var(--blue);color:#fff}
 .btn-primary:hover:not(:disabled){background:var(--blue-hover);border-color:var(--blue-hover)}
 .btn-ghost{background:transparent;border-color:transparent;color:var(--text-muted)}

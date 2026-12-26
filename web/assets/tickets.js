@@ -178,11 +178,16 @@ async function submitTicket() {
     okText: 'Submit'
   });
   if (!ok) return;
-  if (!(await saveBeforeSubmit())) {
-    showError('Cannot submit: the report did not save. Try again.');
-    return;
+  setButtonLoading($('submitBtn'), true, 'Submitting…');
+  try {
+    if (!(await saveBeforeSubmit())) {
+      showError('Cannot submit: the report did not save. Try again.');
+      return;
+    }
+    await setStatus('closed');
+  } finally {
+    setButtonLoading($('submitBtn'), false);
   }
-  await setStatus('closed');
 }
 
 async function reopenTicket() {
@@ -194,7 +199,12 @@ async function reopenTicket() {
     danger: true
   });
   if (!ok) return;
-  await setStatus('open');
+  setButtonLoading($('reopenBtn'), true, 'Reopening…');
+  try {
+    await setStatus('open');
+  } finally {
+    setButtonLoading($('reopenBtn'), false);
+  }
 }
 
 async function setStatus(status) {
@@ -291,6 +301,7 @@ async function deleteTicket() {
     danger: true
   });
   if (!ok) return;
+  setButtonLoading($('deleteBtn'), true, 'Deleting…');
   try {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -303,5 +314,7 @@ async function deleteTicket() {
     if (result && result.git_warning) showGitWarning(result.git_warning); else clearGitWarning();
   } catch (e) {
     showError(e.message || 'Could not delete ticket.');
+  } finally {
+    setButtonLoading($('deleteBtn'), false);
   }
 }

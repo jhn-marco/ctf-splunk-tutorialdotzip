@@ -97,6 +97,24 @@ function setSaveState(text, cls='') {
   el.textContent = text;
   el.className = 'save-indicator ' + cls;
 }
+function setButtonLoading(btn, loading, label='Working…') {
+  if (!btn) return;
+  if (loading) {
+    if (btn.dataset.idleHtml === undefined) btn.dataset.idleHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+    btn.setAttribute('aria-busy', 'true');
+    btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${esc(label)}</span>`;
+    return;
+  }
+  btn.disabled = false;
+  btn.classList.remove('is-loading');
+  btn.removeAttribute('aria-busy');
+  if (btn.dataset.idleHtml !== undefined) {
+    btn.innerHTML = btn.dataset.idleHtml;
+    delete btn.dataset.idleHtml;
+  }
+}
 function showBanner(msg, kind='warn') {
   const el = $('banner');
   el.textContent = msg || '';

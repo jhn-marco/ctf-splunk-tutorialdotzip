@@ -104,6 +104,7 @@ $('file').addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
   if (!file) return;
+  setButtonLoading($('importBtn'), true, 'Importing…');
   try {
     const result = await api('/api/import', {
       method: 'POST',
@@ -117,6 +118,8 @@ $('file').addEventListener('change', async (e) => {
     toast(result.existed ? 'Assignment already existed; opened it.' : 'Assignment imported.', 'ok');
   } catch (err) {
     showError(err.message || 'Import failed.');
+  } finally {
+    setButtonLoading($('importBtn'), false);
   }
 });
 
