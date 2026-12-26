@@ -15,6 +15,7 @@ WORKDIR /app
 COPY --from=build /out/ticketing /out/syncportfolio /out/writeup /usr/local/bin/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY --from=build /src/.gitignore ./
 COPY --from=build /src/docs/templates ./docs/templates
 COPY --from=build /src/samples ./samples
 COPY --from=build /src/tickets ./tickets
